@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder adaptive-icon foreground: white four-point spark with a
+     small amber spark, matching the owner's chosen agent-logo style.
+     Owner picks the final icon from samples later. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Large white spark, centred in the adaptive-icon safe zone. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,22 C53.5,38 62,46.5 78,50 C62,53.5 53.5,62 50,78 C46.5,62 38,53.5 22,50 C38,46.5 46.5,38 50,22 Z" />
+
+    <!-- Small amber spark, top-right. -->
+    <path
+        android:fillColor="#F5A623"
+        android:pathData="M76,26 C77.6,33 81,36.4 88,38 C81,39.6 77.6,43 76,50 C74.4,43 71,39.6 64,38 C71,36.4 74.4,33 76,26 Z" />
+</vector>

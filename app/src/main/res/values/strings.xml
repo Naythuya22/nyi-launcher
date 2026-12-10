@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ညီ</string>
+
+    <string name="waking_title">ညီ နိုးနေပါတယ်…</string>
+    <string name="waking_message">ခဏစောင့်ပါ — server တက်လာအောင် စစ်နေပါတယ်။</string>
+    <string name="starting_message">Termux ကို နှိုးပြီး ညီ့ server ကို စတင်နေပါတယ်။ ပထမအကြိမ်ဆို စက္ကန့်ပိုင်း ကြာနိုင်ပါတယ်။</string>
+
+    <string name="termux_missing_title">Termux မတွေ့ပါ</string>
+    <string name="termux_missing_message">ဒီ app က ညီ့ကို Termux ထဲကနေ နှိုးပေးတာပါ။ Termux app ကို အရင် install လုပ်ပြီးမှ ပြန်စမ်းပါ။</string>
+
+    <string name="permission_title">ခွင့်ပြုချက် လိုပါတယ်</string>
+    <string name="permission_message">Termux ကို နှိုးခွင့် မရသေးလို့ ညီ့ကို စတင်ပေးလို့ မရပါ။ ခွင့်ပြုချက် ပေးပြီး ပြန်စမ်းပါ။</string>
+
+    <string name="timeout_title">ညီ မနိုးသေးပါ</string>
+    <string name="timeout_message">Server တက်မလာသေးပါ။ တစ်ခါတည်း စီစဉ်ရမယ့် အချက် နှစ်ခု စစ်ပေးပါ — (၁) Termux ထဲမှာ ~/.termux/termux.properties ဖိုင်ထဲ allow-external-apps=true ဆိုတဲ့ စာကြောင်း ထည့်ထားပါ။ (၂) Termux ကို battery ကန့်သတ်ချက်မှ လွှတ်ထားပါ (Unrestricted)။ ပြီးရင် ပြန်နှိုးပါ။</string>
+
+    <string name="server_died_title">ဆက်သွယ်မှု ပြတ်သွားပါတယ်</string>
+    <string name="server_died_message">ညီ့ server ရပ်သွားပုံရပါတယ်။ ပြန်နှိုးပြီး ဆက်သုံးနိုင်ပါတယ်။</string>
+
+    <string name="retry">ပြန်စမ်းမည်</string>
+    <string name="wake_again">ပြန်နှိုးမည်</string>
+</resources>
