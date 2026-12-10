@@ -13,10 +13,13 @@ import java.time.ZoneId
  * app — not Termux — holds the alarms and plays the audio.
  *
  * Strategy: always keep exactly one routine alarm armed (the next
- * firing) plus one refresh alarm every 6 hours. Refreshing re-fetches
- * the schedule from ညီ so edits the owner makes by chatting take
- * effect without opening the app; if the server is unreachable the
- * cached schedule keeps the alarms correct.
+ * firing) plus one refresh alarm every 15 minutes (v0.3; was 6
+ * hours — device-proven 2026-12-10 that a chat edit at 20:56 for
+ * 20:58 never fired because the app only fetched on open). The
+ * refresh is one localhost GET + re-arm, inexact so doze can batch
+ * it; battery cost is negligible and the server piggybacks
+ * pre-composition of a near firing on the same poll. If the server
+ * is unreachable the cached schedule keeps the alarms correct.
  *
  * The wake firing uses setAlarmClock (the strongest guarantee Android
  * gives, exempt from doze and exact-alarm quotas). Other routines use
@@ -34,18 +37,27 @@ object AlarmScheduler {
 
     private const val REQ_FIRE = 1001
     private const val REQ_REFRESH = 1002
-    private const val REFRESH_HOURS = 6L
+    const val REFRESH_MINUTES = 15L
 
     /**
      * Fetch the freshest schedule we can (server first, cache fallback),
-     * arm the next firing + the 6-hour refresh. Blocking network call —
-     * call off the main thread. Returns the armed firing, if any.
+     * arm the next firing + the 15-minute refresh. Blocking network
+     * call — call off the main thread. Returns the armed firing.
      */
     fun refreshAndArm(context: Context): Firing? {
         val token = RoutineStore.token(context)
         val json = RoutineApi.fetchScheduleJson(token)
-        if (json != null && RoutineSchedule.fromServerJson(json) != null) {
+        val fetched = json?.let { RoutineSchedule.fromServerJson(it) }
+        if (json != null && fetched != null) {
+            val cachedRev = RoutineStore.schedule(context).revision
+            if (RefreshPolicy.isNewer(fetched.revision, cachedRev)) {
+                RoutineStore.log(
+                    context,
+                    "schedule updated: revision $cachedRev -> ${fetched.revision}"
+                )
+            }
             RoutineStore.saveScheduleJson(context, json)
+            RoutineStore.recordRefresh(context)
         } else {
             RoutineStore.log(context, "schedule fetch failed; using cached schedule")
         }
@@ -109,7 +121,7 @@ object AlarmScheduler {
     }
 
     private fun armRefresh(context: Context) {
-        val triggerMs = System.currentTimeMillis() + REFRESH_HOURS * 60 * 60 * 1000
+        val triggerMs = System.currentTimeMillis() + REFRESH_MINUTES * 60 * 1000
         val pending = PendingIntent.getBroadcast(
             context, REQ_REFRESH,
             Intent(context, RoutineReceiver::class.java).setAction(ACTION_REFRESH),

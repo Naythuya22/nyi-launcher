@@ -69,11 +69,27 @@ class RoutineService : Service() {
 
     private fun runRoutine(kind: RoutineKind) {
         acquireWakeLock()
-        if (!TermuxWake.ensureServerUp(this)) {
-            RoutineStore.log(this, "routine ${kind.wire}: server would not wake")
-            showFailure(kind, getString(R.string.routine_fail_server))
-            return
+        RoutineStore.log(this, "routine ${kind.wire}: starting, ensuring server")
+        when (val outcome = TermuxWake.ensureServerUpDetailed(this)) {
+            TermuxWake.WakeOutcome.ALREADY_UP,
+            TermuxWake.WakeOutcome.WOKE ->
+                RoutineStore.log(this, "routine ${kind.wire}: server ready ($outcome)")
+            else -> {
+                RoutineStore.log(
+                    this, "routine ${kind.wire}: server wake failed: $outcome")
+                showFailure(kind, getString(when (outcome) {
+                    TermuxWake.WakeOutcome.PERMISSION_DENIED ->
+                        R.string.routine_fail_permission
+                    TermuxWake.WakeOutcome.TERMUX_MISSING ->
+                        R.string.routine_fail_termux_missing
+                    TermuxWake.WakeOutcome.REFUSED ->
+                        R.string.routine_fail_refused
+                    else -> R.string.routine_fail_timeout
+                }))
+                return
+            }
         }
+        RoutineStore.log(this, "routine ${kind.wire}: requesting trigger")
         when (val result = RoutineApi.trigger(kind, RoutineStore.token(this))) {
             is RoutineApi.TriggerResult.Audio -> {
                 val played = playWav(kind, result.wav)

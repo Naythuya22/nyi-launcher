@@ -29,5 +29,9 @@
     <string name="routine_dismiss">ရပ်မည်</string>
     <string name="routine_failed">%1$s သတိပေးတာ မအောင်မြင်ပါ — %2$s</string>
     <string name="routine_fail_server">ညီ့ server ကို နှိုးလို့ မရပါ</string>
+    <string name="routine_fail_permission">Termux ကို နှိုးခွင့် မရသေးပါ — ညီ app ကို တစ်ခါ ဖွင့်ပြီး ခွင့်ပြုချက် Allow ပေးပါ</string>
+    <string name="routine_fail_termux_missing">Termux app မတွေ့ပါ</string>
+    <string name="routine_fail_refused">ဖုန်းစနစ်က နောက်ကွယ်က နှိုးတာကို ပိတ်ထားပါတယ် — ညီ app ကို Battery Unrestricted + Autostart ဖွင့်ပေးပါ</string>
+    <string name="routine_fail_timeout">ညီ့ server တက်မလာပါ — Termux ကို Battery Unrestricted ထားပြီး ညီ app ကို တစ်ခါ ဖွင့်ကြည့်ပါ</string>
     <string name="routine_fail_playback">အသံဖိုင် ဖွင့်လို့ မရပါ</string>
 </resources>

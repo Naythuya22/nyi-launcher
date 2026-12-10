@@ -33,7 +33,9 @@ data class Firing(val kind: RoutineKind, val at: LocalDateTime)
 data class RoutineSchedule(
     val standing: Map<RoutineKind, LocalTime>,
     val overrides: Map<LocalDate, Map<RoutineKind, LocalTime>> = emptyMap(),
-    val skips: Map<LocalDate, Set<RoutineKind>> = emptyMap()
+    val skips: Map<LocalDate, Set<RoutineKind>> = emptyMap(),
+    /** Server edit counter (R37); -1 when the payload predates it. */
+    val revision: Long = -1
 ) {
     /** Effective firings on [day], skipped kinds removed, time order. */
     fun firingsOn(day: LocalDate): List<Firing> {
@@ -115,7 +117,8 @@ data class RoutineSchedule(
                 if (kinds.isNotEmpty()) skips[day] = kinds
             }
 
-            return RoutineSchedule(standing, overrides, skips)
+            val revision = (root["revision"] as? Number)?.toLong() ?: -1
+            return RoutineSchedule(standing, overrides, skips, revision)
         }
 
         private fun parseDate(value: String?): LocalDate? = try {
@@ -139,4 +142,39 @@ object RepeatPolicy {
     /** Should another play be scheduled after [playsDone] successful plays? */
     fun shouldRepeat(kind: RoutineKind, playsDone: Int, dismissed: Boolean): Boolean =
         !dismissed && kind == RoutineKind.WAKE && playsDone in 1 until WAKE_MAX_PLAYS
+}
+
+/**
+ * Schedule-refresh policy, pure so it is unit-tested (v0.3).
+ * The refresh alarm chains every [AlarmScheduler.REFRESH_MINUTES];
+ * foregrounding the app also refreshes, throttled so flipping in
+ * and out of the app does not hammer the server.
+ */
+object RefreshPolicy {
+    const val FOREGROUND_THROTTLE_MS = 60_000L
+
+    fun shouldRefreshOnForeground(lastRefreshMs: Long, nowMs: Long): Boolean =
+        lastRefreshMs <= 0 || nowMs - lastRefreshMs >= FOREGROUND_THROTTLE_MS
+
+    /** True when a fetched schedule is newer than the cached one. */
+    fun isNewer(fetchedRevision: Long, cachedRevision: Long): Boolean =
+        fetchedRevision > cachedRevision
+}
+
+/**
+ * Server-wake policy, pure so it is unit-tested (v0.3). Screen-off
+ * wake gets a patient 90 s poll (Termux cold start + Flask import
+ * on a sleeping phone is slow) with one re-send of the wake command
+ * halfway, in case the first intent was dropped while Termux was
+ * still frozen.
+ */
+object WakePolicy {
+    const val POLL_TIMEOUT_MS = 90_000L
+    const val RESEND_AFTER_MS = 30_000L
+    const val POLL_INTERVAL_MS = 1_000L
+
+    fun shouldResend(elapsedMs: Long, alreadyResent: Boolean): Boolean =
+        !alreadyResent && elapsedMs >= RESEND_AFTER_MS
+
+    fun timedOut(elapsedMs: Long): Boolean = elapsedMs >= POLL_TIMEOUT_MS
 }

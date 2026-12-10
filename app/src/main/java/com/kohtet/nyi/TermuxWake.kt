@@ -3,6 +3,8 @@ package com.kohtet.nyi
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 
 /**
  * Asking Termux to start the ညီ server — shared by MainActivity (owner
@@ -27,6 +29,15 @@ object TermuxWake {
     private const val EXTRA_SESSION_ACTION = "com.termux.RUN_COMMAND_SESSION_ACTION"
 
     enum class Result { SENT, PERMISSION_DENIED, TERMUX_MISSING, REFUSED }
+
+    /** Outcome of [ensureServerUpDetailed] — diagnosable, not boolean. */
+    enum class WakeOutcome {
+        ALREADY_UP, WOKE, PERMISSION_DENIED, TERMUX_MISSING, REFUSED, TIMED_OUT
+    }
+
+    fun hasPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, PERMISSION) ==
+            PackageManager.PERMISSION_GRANTED
 
     fun isInstalled(context: Context): Boolean = try {
         context.packageManager.getPackageInfo(PACKAGE, 0)
@@ -59,17 +70,76 @@ object TermuxWake {
     }
 
     /**
-     * Block until the server answers or [timeoutMs] passes, waking
-     * Termux first if needed. Call off the main thread.
+     * Block until the server answers, waking Termux if needed, and
+     * say exactly what happened (v0.3). Device lesson 2026-12-10:
+     * the 20:54 alarm fired screen-off but the failure notification
+     * only said "server unreachable" — permission, refusal and
+     * timeout were indistinguishable. Now each step is logged with
+     * elapsed time and the outcome drives a specific Burmese
+     * failure message. Poll is patient (WakePolicy: 90 s, one
+     * wake re-send at 30 s). Call off the main thread.
      */
-    fun ensureServerUp(context: Context, timeoutMs: Long = 60_000): Boolean {
-        if (ServerHealth.probe() == ProbeResult.UP) return true
-        if (sendWakeCommand(context) != Result.SENT) return false
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            Thread.sleep(1_000)
-            if (ServerHealth.probe() == ProbeResult.UP) return true
+    fun ensureServerUpDetailed(context: Context): WakeOutcome {
+        val started = System.currentTimeMillis()
+        fun elapsed() = System.currentTimeMillis() - started
+        if (ServerHealth.probe() == ProbeResult.UP) {
+            RoutineStore.log(context, "wake: server already up")
+            return WakeOutcome.ALREADY_UP
         }
-        return false
+        if (!isInstalled(context)) {
+            RoutineStore.log(context, "wake: Termux not installed")
+            return WakeOutcome.TERMUX_MISSING
+        }
+        if (!hasPermission(context)) {
+            RoutineStore.log(
+                context,
+                "wake: RUN_COMMAND permission NOT granted " +
+                    "(fresh install needs one app open + Allow)"
+            )
+            return WakeOutcome.PERMISSION_DENIED
+        }
+        when (val sent = sendWakeCommand(context)) {
+            Result.SENT ->
+                RoutineStore.log(context, "wake: command sent at ${elapsed()}ms")
+            Result.PERMISSION_DENIED -> {
+                RoutineStore.log(context, "wake: send refused, permission")
+                return WakeOutcome.PERMISSION_DENIED
+            }
+            Result.TERMUX_MISSING -> return WakeOutcome.TERMUX_MISSING
+            Result.REFUSED -> {
+                RoutineStore.log(
+                    context, "wake: background start refused by system")
+                return WakeOutcome.REFUSED
+            }
+        }
+        var resent = false
+        while (!WakePolicy.timedOut(elapsed())) {
+            Thread.sleep(WakePolicy.POLL_INTERVAL_MS)
+            if (ServerHealth.probe() == ProbeResult.UP) {
+                RoutineStore.log(
+                    context, "wake: server up after ${elapsed()}ms")
+                return WakeOutcome.WOKE
+            }
+            if (WakePolicy.shouldResend(elapsed(), resent)) {
+                resent = true
+                val again = sendWakeCommand(context)
+                RoutineStore.log(
+                    context,
+                    "wake: re-sent command at ${elapsed()}ms -> $again")
+            }
+        }
+        RoutineStore.log(
+            context,
+            "wake: timed out after ${elapsed()}ms " +
+                "(Termux may be battery-restricted or killed)"
+        )
+        return WakeOutcome.TIMED_OUT
     }
+
+    /** Boolean convenience for the launcher-tap path. */
+    fun ensureServerUp(context: Context): Boolean =
+        when (ensureServerUpDetailed(context)) {
+            WakeOutcome.ALREADY_UP, WakeOutcome.WOKE -> true
+            else -> false
+        }
 }

@@ -20,6 +20,7 @@ object RoutineStore {
     private const val KEY_WAKE_PLAYS = "wake_plays_done"
     private const val KEY_WAKE_DISMISSED = "wake_dismissed"
     private const val KEY_WAKE_DAY = "wake_day"
+    private const val KEY_LAST_REFRESH = "last_refresh_ms"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -35,6 +36,14 @@ object RoutineStore {
         val json = prefs(context).getString(KEY_SCHEDULE_JSON, null)
         return json?.let { RoutineSchedule.fromServerJson(it) }
             ?: RoutineSchedule.DEFAULTS
+    }
+
+    fun lastRefreshMs(context: Context): Long =
+        prefs(context).getLong(KEY_LAST_REFRESH, 0L)
+
+    fun recordRefresh(context: Context) {
+        prefs(context).edit()
+            .putLong(KEY_LAST_REFRESH, System.currentTimeMillis()).apply()
     }
 
     // ---- server token (captured from the WebView after UI login) ----

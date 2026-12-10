@@ -187,6 +187,24 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        // v0.3: foregrounding refreshes the alarm schedule (throttled),
+        // so a chat edit made in this session re-arms without waiting
+        // for the 15-minute refresh chain.
+        if (RefreshPolicy.shouldRefreshOnForeground(
+                RoutineStore.lastRefreshMs(this), System.currentTimeMillis()
+            )
+        ) {
+            ioExecutor.execute {
+                try {
+                    AlarmScheduler.refreshAndArm(applicationContext)
+                } catch (e: Exception) {
+                    RoutineStore.log(
+                        applicationContext,
+                        "foreground-refresh failed: ${e.message}"
+                    )
+                }
+            }
+        }
         // If HyperOS killed the server while we were in the background,
         // find out now and offer the wake button instead of a dead page.
         if (uiLoadedOnce && webView.visibility == View.VISIBLE) {

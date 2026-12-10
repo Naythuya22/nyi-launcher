@@ -10,4 +10,3 @@ keystore.properties
 captures/
 .externalNativeBuild/
 .cxx/
-*.keystore

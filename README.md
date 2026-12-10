@@ -32,7 +32,7 @@ it alive as a floating mini-window.
 Cleartext HTTP is allowed **only** to `127.0.0.1`/`localhost`
 (`network_security_config.xml`); everything else must be HTTPS.
 
-## Voice routine alarm (v0.2)
+## Voice routine alarm (v0.2, freshness/wake fixes v0.3)
 
 ညီ wakes/reminds by voice (wake 06:30, breakfast 07:30, lunch 12:00,
 dinner 18:30, bedtime 22:30 by default; the owner edits times by
@@ -43,7 +43,7 @@ chatting with ညီ). HyperOS suspends Termux with the screen off
 1. The app fetches `GET /api/routines` (auth token copied from the web
    UI login into app-private storage), caches the schedule, and arms
    one exact alarm for the next firing — `setAlarmClock` for wake,
-   `setExactAndAllowWhileIdle` for the rest — plus a 6-hour refresh so
+   `setExactAndAllowWhileIdle` for the rest — plus a 15-minute refresh chain (v0.3; was 6 hours — a chat edit minutes ahead never fired) so
    chat-made schedule edits land without opening the app. Boot and
    app-open also refresh. Server unreachable at refresh → cached
    schedule keeps alarms armed.
@@ -151,7 +151,7 @@ app/src/main/java/com/kohtet/nyi/
   MiniJson.kt       Dependency-free JSON parser (JVM-testable)
   RoutineApi.kt     GET /api/routines, POST trigger → WAV
   RoutineStore.kt   Cached schedule, token, wake bookkeeping, log
-  AlarmScheduler.kt Exact alarms + 6-hour refresh
+  AlarmScheduler.kt Exact alarms + 15-minute refresh chain
   RoutineReceiver.kt Alarm / refresh / boot / dismiss entry points
   RoutineService.kt Foreground service: wake server, trigger, play WAV
 app/src/test/       JVM unit tests (run in CI)
