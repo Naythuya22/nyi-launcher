@@ -20,4 +20,14 @@
 
     <string name="retry">ပြန်စမ်းမည်</string>
     <string name="wake_again">ပြန်နှိုးမည်</string>
+
+    <!-- Voice routine alarm (v0.2) -->
+    <string name="routine_channel_name">ညီ သတိပေးအသံ</string>
+    <string name="routine_channel_description">နှိုးချိန်၊ ထမင်းချိန်၊ အိပ်ချိန် သတိပေးချက်များ</string>
+    <string name="routine_notification_title">ညီ — %1$s</string>
+    <string name="routine_preparing">ညီ စကားဖွဲ့နေပါတယ်…</string>
+    <string name="routine_dismiss">ရပ်မည်</string>
+    <string name="routine_failed">%1$s သတိပေးတာ မအောင်မြင်ပါ — %2$s</string>
+    <string name="routine_fail_server">ညီ့ server ကို နှိုးလို့ မရပါ</string>
+    <string name="routine_fail_playback">အသံဖိုင် ဖွင့်လို့ မရပါ</string>
 </resources>

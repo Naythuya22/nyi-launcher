@@ -1,0 +1,142 @@
+package com.kohtet.nyi
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+/** The five daily routine moments, in day order. Wire format shared with ညီ. */
+enum class RoutineKind(val wire: String, val labelMy: String) {
+    WAKE("wake", "မနက်နှိုးချိန်"),
+    BREAKFAST("breakfast", "မနက်စာ"),
+    LUNCH("lunch", "နေ့လယ်စာ"),
+    DINNER("dinner", "ညစာ"),
+    BEDTIME("bedtime", "အိပ်ချိန်");
+
+    companion object {
+        fun fromWire(wire: String?): RoutineKind? =
+            entries.firstOrNull { it.wire == wire }
+    }
+}
+
+/** One scheduled firing. */
+data class Firing(val kind: RoutineKind, val at: LocalDateTime)
+
+/**
+ * The schedule as last fetched from ညီ (GET /api/routines), cached on
+ * the phone so alarms survive the server being down at refresh time.
+ *
+ * [standing]    kind -> "HH:MM" every day
+ * [overrides]   "YYYY-MM-DD" -> (kind -> "HH:MM") one-day changes
+ * [skips]       "YYYY-MM-DD" -> kinds skipped that day
+ */
+data class RoutineSchedule(
+    val standing: Map<RoutineKind, LocalTime>,
+    val overrides: Map<LocalDate, Map<RoutineKind, LocalTime>> = emptyMap(),
+    val skips: Map<LocalDate, Set<RoutineKind>> = emptyMap()
+) {
+    /** Effective firings on [day], skipped kinds removed, time order. */
+    fun firingsOn(day: LocalDate): List<Firing> {
+        val skipped = skips[day].orEmpty()
+        val dayOverrides = overrides[day].orEmpty()
+        return RoutineKind.entries
+            .filter { it !in skipped }
+            .mapNotNull { kind ->
+                val time = dayOverrides[kind] ?: standing[kind] ?: return@mapNotNull null
+                Firing(kind, LocalDateTime.of(day, time))
+            }
+            .sortedBy { it.at }
+    }
+
+    /** Next firing strictly after [now]; searches a week ahead. */
+    fun nextFiring(now: LocalDateTime): Firing? {
+        for (offset in 0..7) {
+            for (firing in firingsOn(now.toLocalDate().plusDays(offset.toLong()))) {
+                if (firing.at.isAfter(now)) return firing
+            }
+        }
+        return null
+    }
+
+    companion object {
+        /** Owner-approved defaults; used only before the first fetch. */
+        val DEFAULTS = RoutineSchedule(
+            standing = mapOf(
+                RoutineKind.WAKE to LocalTime.of(6, 30),
+                RoutineKind.BREAKFAST to LocalTime.of(7, 30),
+                RoutineKind.LUNCH to LocalTime.of(12, 0),
+                RoutineKind.DINNER to LocalTime.of(18, 30),
+                RoutineKind.BEDTIME to LocalTime.of(22, 30)
+            )
+        )
+
+        private val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+        fun parseTime(value: String?): LocalTime? = try {
+            value?.trim()?.let { LocalTime.parse(it, TIME_FMT) }
+        } catch (_: Exception) {
+            null
+        }
+
+        /**
+         * Parse the GET /api/routines payload. Returns null on anything
+         * unexpected — the caller keeps the cached schedule instead of
+         * guessing. Unknown kinds/keys are ignored, mirroring the server.
+         */
+        fun fromServerJson(json: String): RoutineSchedule? {
+            val root = MiniJson.parse(json) as? Map<*, *> ?: return null
+            val standingRaw = root["standing"] as? Map<*, *> ?: return null
+            val standing = mutableMapOf<RoutineKind, LocalTime>()
+            for ((key, value) in standingRaw) {
+                val kind = RoutineKind.fromWire(key as? String) ?: continue
+                val time = parseTime(value as? String) ?: continue
+                standing[kind] = time
+            }
+            if (standing.isEmpty()) return null
+
+            val overrides = mutableMapOf<LocalDate, Map<RoutineKind, LocalTime>>()
+            (root["overrides"] as? Map<*, *>)?.forEach { (dayKey, dayValue) ->
+                val day = parseDate(dayKey as? String) ?: return@forEach
+                val kinds = mutableMapOf<RoutineKind, LocalTime>()
+                (dayValue as? Map<*, *>)?.forEach { (k, v) ->
+                    val kind = RoutineKind.fromWire(k as? String) ?: return@forEach
+                    val time = parseTime(v as? String) ?: return@forEach
+                    kinds[kind] = time
+                }
+                if (kinds.isNotEmpty()) overrides[day] = kinds
+            }
+
+            val skips = mutableMapOf<LocalDate, Set<RoutineKind>>()
+            (root["skips"] as? Map<*, *>)?.forEach { (dayKey, dayValue) ->
+                val day = parseDate(dayKey as? String) ?: return@forEach
+                val kinds = (dayValue as? List<*>)
+                    ?.mapNotNull { RoutineKind.fromWire(it as? String) }
+                    ?.toSet().orEmpty()
+                if (kinds.isNotEmpty()) skips[day] = kinds
+            }
+
+            return RoutineSchedule(standing, overrides, skips)
+        }
+
+        private fun parseDate(value: String?): LocalDate? = try {
+            value?.trim()?.let { LocalDate.parse(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
+/**
+ * Repeat policy, pure so it is unit-tested: the wake line repeats every
+ * 5 minutes up to 3 plays total unless the owner opens the app or taps
+ * dismiss. Other routines play once; a failed playback gets one retry
+ * play of the same audio, never a substitute line.
+ */
+object RepeatPolicy {
+    const val WAKE_MAX_PLAYS = 3
+    const val WAKE_REPEAT_MINUTES = 5L
+
+    /** Should another play be scheduled after [playsDone] successful plays? */
+    fun shouldRepeat(kind: RoutineKind, playsDone: Int, dismissed: Boolean): Boolean =
+        !dismissed && kind == RoutineKind.WAKE && playsDone in 1 until WAKE_MAX_PLAYS
+}

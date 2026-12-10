@@ -5,9 +5,11 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
@@ -75,6 +77,10 @@ class MainActivity : ComponentActivity() {
             else showFailure(LaunchFailure.PERMISSION_DENIED)
         }
 
+    /** Notification permission for the routine alarm (Android 13+). */
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     /** File picker for the chat UI's attach button. */
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserLauncher =
@@ -137,7 +143,45 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Opening the app means the owner is awake: stop wake repeats.
+        RoutineStore.dismissWake(this)
+        setUpRoutineAlarm()
         startLaunchFlow()
+    }
+
+    /**
+     * Voice routine alarm setup (v0.2): notification permission, exact
+     * alarm permission, and a schedule refresh so alarms are armed even
+     * if this is the first open after install/update.
+     */
+    private fun setUpRoutineAlarm() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                this, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (!AlarmScheduler.canScheduleExact(this)) {
+            // One trip to the system toggle; meal/bedtime alarms fall
+            // back to inexact until granted, wake uses setAlarmClock.
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: ActivityNotFoundException) {
+            }
+        }
+        ioExecutor.execute {
+            try {
+                AlarmScheduler.refreshAndArm(applicationContext)
+            } catch (e: Exception) {
+                RoutineStore.log(applicationContext, "open-refresh failed: ${e.message}")
+            }
+        }
     }
 
     override fun onResume() {
@@ -203,35 +247,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun ensureWakePermissionThenWake(gen: Int) {
-        if (!isTermuxInstalled()) {
+        if (!TermuxWake.isInstalled(this)) {
             showFailure(LaunchFailure.TERMUX_MISSING)
             return
         }
         val granted = ContextCompat.checkSelfPermission(
-            this, TERMUX_RUN_COMMAND_PERMISSION
+            this, TermuxWake.PERMISSION
         ) == PackageManager.PERMISSION_GRANTED
         if (granted) {
             wakeTermuxAndPoll(gen)
         } else {
             // Dangerous-level permission: Android shows its own dialog.
-            runCommandPermissionLauncher.launch(TERMUX_RUN_COMMAND_PERMISSION)
+            runCommandPermissionLauncher.launch(TermuxWake.PERMISSION)
         }
-    }
-
-    private fun isTermuxInstalled(): Boolean = try {
-        packageManager.getPackageInfo(TERMUX_PACKAGE, 0)
-        true
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
     }
 
     /**
      * Ask Termux to start the server, then poll until it answers.
-     *
-     * RUN_COMMAND is Termux's official "run this for me" intent. It only
-     * works when the owner has set allow-external-apps=true in
-     * ~/.termux/termux.properties — the timeout screen says exactly that.
-     * BACKGROUND=true means no Termux window pops up over the launcher.
+     * The intent itself lives in [TermuxWake], shared with the routine
+     * alarm service.
      */
     private fun wakeTermuxAndPoll(gen: Int) {
         showStatus(
@@ -241,32 +275,17 @@ class MainActivity : ComponentActivity() {
             retryLabel = null
         )
 
-        val intent = Intent(TERMUX_RUN_COMMAND_ACTION).apply {
-            setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
-            putExtra(EXTRA_COMMAND_PATH, TermuxWakeCommand.BASH_PATH)
-            putExtra(EXTRA_COMMAND_ARGUMENTS, TermuxWakeCommand.ARGUMENTS)
-            putExtra(EXTRA_COMMAND_WORKDIR, TermuxWakeCommand.WORKDIR)
-            putExtra(EXTRA_COMMAND_BACKGROUND, true)
-            // "2" = new session, do not open the Termux window.
-            putExtra(EXTRA_COMMAND_SESSION_ACTION, "2")
+        when (TermuxWake.sendWakeCommand(this)) {
+            TermuxWake.Result.SENT -> pollUntilUp(gen, attempt = 1)
+            TermuxWake.Result.PERMISSION_DENIED ->
+                showFailure(LaunchFailure.PERMISSION_DENIED)
+            TermuxWake.Result.TERMUX_MISSING ->
+                showFailure(LaunchFailure.TERMUX_MISSING)
+            TermuxWake.Result.REFUSED ->
+                // Android refused a background start; the setup hints on
+                // the timeout screen (battery unrestricted) are the fix.
+                showFailure(LaunchFailure.WAKE_TIMEOUT)
         }
-
-        try {
-            startService(intent)
-        } catch (_: SecurityException) {
-            showFailure(LaunchFailure.PERMISSION_DENIED)
-            return
-        } catch (_: ActivityNotFoundException) {
-            showFailure(LaunchFailure.TERMUX_MISSING)
-            return
-        } catch (_: IllegalStateException) {
-            // Android refused a background start; the setup hints on the
-            // timeout screen (battery unrestricted) are the fix to show.
-            showFailure(LaunchFailure.WAKE_TIMEOUT)
-            return
-        }
-
-        pollUntilUp(gen, attempt = 1)
     }
 
     private fun pollUntilUp(gen: Int, attempt: Int) {
@@ -329,6 +348,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            override fun onPageFinished(view: WebView, url: String) {
+                captureServerToken()
+            }
+
             override fun onReceivedError(
                 view: WebView,
                 request: WebResourceRequest,
@@ -388,6 +411,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * The routine alarm calls the server API directly, so it needs the
+     * same auth token the web UI keeps in localStorage. Copy it into
+     * app-private storage after the UI loads (and after the owner enters
+     * it once), then refresh the alarm schedule with it.
+     */
+    private fun captureServerToken() {
+        webView.evaluateJavascript(
+            "try{localStorage.getItem('ai-agent-token')||''}catch(e){''}"
+        ) { raw ->
+            val token = raw?.trim()?.trim('"')?.trim().orEmpty()
+            if (token.isNotEmpty() && token != "null") {
+                RoutineStore.saveToken(this, token)
+                ioExecutor.execute {
+                    try {
+                        AlarmScheduler.refreshAndArm(applicationContext)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------
     // Status / error screen
     // ------------------------------------------------------------------
@@ -435,17 +481,5 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val POLL_INTERVAL_MS = 1_000L
-
-        const val TERMUX_PACKAGE = "com.termux"
-        const val TERMUX_RUN_COMMAND_PERMISSION = "com.termux.permission.RUN_COMMAND"
-        const val TERMUX_RUN_COMMAND_ACTION = "com.termux.RUN_COMMAND"
-        const val TERMUX_RUN_COMMAND_SERVICE = "com.termux.app.RunCommandService"
-
-        // Extra keys defined by Termux's RunCommandService.
-        const val EXTRA_COMMAND_PATH = "com.termux.RUN_COMMAND_PATH"
-        const val EXTRA_COMMAND_ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS"
-        const val EXTRA_COMMAND_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR"
-        const val EXTRA_COMMAND_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
-        const val EXTRA_COMMAND_SESSION_ACTION = "com.termux.RUN_COMMAND_SESSION_ACTION"
     }
 }

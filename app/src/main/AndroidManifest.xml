@@ -22,6 +22,15 @@
          at runtime before the first wake attempt. -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
+    <!-- Voice routine alarm (v0.2). The APK owns the clock and speaker
+         because HyperOS suspends Termux with the screen off. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- Android 11+ package visibility: we must declare that we look for Termux. -->
     <queries>
         <package android:name="com.termux" />
@@ -48,6 +57,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Plays one routine line screen-off; started by the alarm. -->
+        <service
+            android:name=".RoutineService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Alarm firing / 6-hour refresh / boot / dismiss. -->
+        <receiver
+            android:name=".RoutineReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
