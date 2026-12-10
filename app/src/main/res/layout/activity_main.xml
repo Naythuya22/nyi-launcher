@@ -58,20 +58,7 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- In-app update (v0.4): small, out of the chat composer's way,
-         bottom-start above where the composer sits. Manual check only. -->
-    <Button
-        android:id="@+id/updateButton"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_gravity="bottom|start"
-        android:layout_marginStart="12dp"
-        android:layout_marginBottom="96dp"
-        android:alpha="0.85"
-        android:contentDescription="@string/update_title"
-        android:minWidth="0dp"
-        android:minHeight="0dp"
-        android:padding="0dp"
-        android:text="⬆"
-        android:textSize="18sp" />
+    <!-- No overlay update button (removed v0.5, owner feedback
+         2026-12-10: it covered the chat). Updating lives in the web
+         UI's hamburger menu, via the NyiNative JS bridge. -->
 </FrameLayout>

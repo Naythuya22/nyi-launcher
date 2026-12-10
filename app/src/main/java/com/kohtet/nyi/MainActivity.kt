@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
 
     private var uiLoadedOnce = false
 
-    /** In-app updater (v0.4); created in onCreate, closed in onDestroy. */
+    /** In-app updater; created in onCreate, closed in onDestroy. */
     private var updateManager: UpdateManager? = null
 
     // ---- Activity-result launchers (registered before onCreate returns) ----
@@ -121,11 +121,10 @@ class MainActivity : ComponentActivity() {
 
         retryButton.setOnClickListener { startLaunchFlow() }
 
-        // Small update button (v0.4): manual POS-style check only.
+        // In-app updater: manual POS-style check only, reached from
+        // the web UI's hamburger menu via the NyiNative bridge
+        // (v0.5 — the overlay button covered the chat, removed).
         updateManager = UpdateManager(this)
-        findViewById<Button>(R.id.updateButton).setOnClickListener {
-            updateManager?.showUpdateDialog()
-        }
 
         // targetSdk 35 draws edge-to-edge: pad the root by the system bars
         // (and the keyboard, when open) so the chat composer is never
@@ -373,6 +372,17 @@ class MainActivity : ComponentActivity() {
             // The UI is served from localhost; it never needs file:// access.
             allowFileAccess = false
             allowContentAccess = true
+        }
+
+        // Update check/install for the web UI's hamburger menu
+        // (v0.5). Safe to expose: this WebView only loads the
+        // 127.0.0.1 UI — external links are punted to the real
+        // browser in shouldOverrideUrlLoading below, so no remote
+        // page ever sees this interface. See NyiNativeBridge.
+        updateManager?.let { manager ->
+            webView.addJavascriptInterface(
+                NyiNativeBridge(this, webView, manager), "NyiNative"
+            )
         }
 
         webView.webViewClient = object : WebViewClient() {

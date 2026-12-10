@@ -35,10 +35,8 @@
     <string name="routine_fail_timeout">ညီ့ server တက်မလာပါ — Termux ကို Battery Unrestricted ထားပြီး ညီ app ကို တစ်ခါ ဖွင့်ကြည့်ပါ</string>
     <string name="routine_fail_playback">အသံဖိုင် ဖွင့်လို့ မရပါ</string>
 
-    <!-- In-app updater (v0.4) -->
+    <!-- In-app updater (v0.4; entry point moved to the web UI menu in v0.5) -->
     <string name="update_title">ညီ Update</string>
-    <string name="update_current">အခု version: %1$s\nအသစ် ရှိမရှိ စစ်ကြည့်မလား?</string>
-    <string name="update_check">စစ်မည်</string>
     <string name="update_close">ပိတ်မည်</string>
     <string name="update_cancel">ရပ်မည်</string>
     <string name="update_checking">အသစ် ရှိမရှိ စစ်နေပါတယ်…</string>

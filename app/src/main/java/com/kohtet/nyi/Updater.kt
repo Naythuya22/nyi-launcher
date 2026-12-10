@@ -8,17 +8,30 @@ package com.kohtet.nyi
  * Manual check only — nothing downloads or installs on its own.
  *
  * CI publishes `version.json` next to every release APK:
- * `{"version":"0.4.0","apkUrl":"https://github.com/.../nyi-launcher.apk"}`
+ * `{"version":"0.5.0","apkUrl":"https://github.com/.../nyi-launcher.apk","notes":"..."}`
  * and `releases/latest/download/version.json` always points at the
  * newest one. The Android side (network, dialogs, installer intent)
  * lives in [UpdateManager]; this file only decides.
+ *
+ * v0.5: the check entry point moved from a native overlay button
+ * (it covered the chat — owner feedback 2026-12-10) into the web
+ * UI's hamburger menu, reached through [NyiNativeBridge]. The
+ * `notes` field carries the release notes the menu renders.
  */
-data class UpdateInfo(val version: String, val apkUrl: String)
+data class UpdateInfo(
+    val version: String,
+    val apkUrl: String,
+    /** Release notes for the web UI menu; "" when CI sent none. */
+    val notes: String = ""
+)
 
 object Updater {
 
     const val VERSION_JSON_URL =
         "https://github.com/Naythuya22/nyi-launcher/releases/latest/download/version.json"
+
+    /** Notes are menu text, not a document; cap what we carry/render. */
+    const val MAX_NOTES_LENGTH = 2000
 
     /**
      * Parse CI's version.json. Returns null on anything unexpected —
@@ -33,7 +46,10 @@ object Updater {
         val apkUrl = (root["apkUrl"] as? String)?.trim() ?: return null
         if (parseVersion(version) == null) return null
         if (!apkUrl.startsWith("https://github.com/")) return null
-        return UpdateInfo(version, apkUrl)
+        // Notes are optional display text: absent or non-string reads
+        // as "", never as a failed check. Oversized notes truncate.
+        val notes = (root["notes"] as? String)?.take(MAX_NOTES_LENGTH) ?: ""
+        return UpdateInfo(version, apkUrl, notes)
     }
 
     /** "0.4.0" -> [0, 4, 0]; null if any part is not a plain number. */

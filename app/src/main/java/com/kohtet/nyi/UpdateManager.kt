@@ -23,8 +23,11 @@ import java.util.concurrent.Executors
  * fetch, the APK download with percentage, and the installer intent.
  * Decisions live in [Updater] (unit-tested).
  *
- * Manual only, POS-style: the owner taps the small update button,
- * taps "check", and only then does anything touch the network.
+ * Manual only, POS-style: the owner opens the web UI's hamburger
+ * menu and taps "check" there (v0.5; the native overlay button
+ * covered the chat and was removed), and only then does anything
+ * touch the network. The menu reaches this class through
+ * [NyiNativeBridge]; dialogs/download/install stay native.
  * The APK lands in cacheDir/updates and is handed to the system
  * installer through FileProvider — this app never installs silently.
  * If Android has not granted "install unknown apps" yet, the owner
@@ -42,38 +45,78 @@ class UpdateManager(private val activity: Activity) {
     @Volatile
     private var cancelDownload = false
 
+    /**
+     * Last successful version.json fetch, so the web menu's
+     * install tap can go straight to the offer dialog without
+     * re-checking. Only ever set from a validated parse.
+     */
+    @Volatile
+    private var lastChecked: UpdateInfo? = null
+
     fun close() {
         cancelDownload = true
         ioExecutor.shutdownNow()
     }
 
-    private fun currentVersion(): String = try {
+    fun currentVersion(): String = try {
         activity.packageManager.getPackageInfo(activity.packageName, 0)
             .versionName ?: "0.0.0"
     } catch (_: Exception) {
         "0.0.0"
     }
 
-    /** Entry point: settings-style dialog with version + check button. */
-    fun showUpdateDialog() {
+    /**
+     * Bridge entry point (web menu "check"): fetch version.json on
+     * IO, cache it, deliver on the main thread. Null = fetch/parse
+     * failed. While a dialog/download is busy the single IO thread
+     * is occupied, so answer from cache instead of queueing behind
+     * a download; no cache then reads as a failed check.
+     */
+    fun checkUpdateAsync(onResult: (UpdateInfo?) -> Unit) {
+        if (busy) {
+            val cached = lastChecked
+            mainHandler.post { onResult(cached) }
+            return
+        }
+        try {
+            ioExecutor.execute {
+                val info = fetchVersionInfo()
+                if (info != null) lastChecked = info
+                mainHandler.post { onResult(info) }
+            }
+        } catch (_: Exception) {
+            // Executor already shut down (activity dying): report a
+            // failed check instead of throwing on the binder thread.
+            mainHandler.post { onResult(null) }
+        }
+    }
+
+    /**
+     * Bridge entry point (web menu "install"): main thread only.
+     * Offers the cached check when it is a real update; otherwise
+     * re-checks with the native progress dialog and offers from
+     * there. Either way the owner still confirms the download in
+     * a native dialog and the system installer confirms the rest.
+     */
+    fun installCachedOrRecheck() {
         if (busy) return
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.update_title)
-            .setMessage(
-                activity.getString(R.string.update_current, currentVersion())
-            )
-            .setPositiveButton(R.string.update_check) { _, _ -> checkForUpdate() }
-            .setNegativeButton(R.string.update_close, null)
-            .show()
+        val cached = lastChecked
+        if (cached != null && Updater.isUpdateAvailable(currentVersion(), cached)) {
+            offerDownload(cached)
+        } else {
+            checkForUpdate()
+        }
     }
 
     private fun checkForUpdate() {
+        if (busy) return
         busy = true
         val dialog = progressDialog(
             activity.getString(R.string.update_checking), cancelable = false
         )
         ioExecutor.execute {
             val info = fetchVersionInfo()
+            if (info != null) lastChecked = info
             mainHandler.post {
                 if (activity.isFinishing || activity.isDestroyed) return@post
                 dialog.dismiss()
@@ -96,12 +139,14 @@ class UpdateManager(private val activity: Activity) {
 
     private fun offerDownload(info: UpdateInfo) {
         val alreadyDownloaded = apkFile(info).let { it.exists() && it.length() > 0 }
+        val headline = activity.getString(
+            R.string.update_available, info.version, currentVersion()
+        )
         AlertDialog.Builder(activity)
             .setTitle(R.string.update_title)
             .setMessage(
-                activity.getString(
-                    R.string.update_available, info.version, currentVersion()
-                )
+                if (info.notes.isBlank()) headline
+                else headline + "\n\n" + info.notes
             )
             .setPositiveButton(
                 if (alreadyDownloaded) R.string.update_install

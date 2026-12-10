@@ -136,9 +136,15 @@ the secrets before the first install avoids that entirely.
   and starts with `python server.py` on port 8080.
 - Icon is a placeholder (navy + white/amber spark vector). Final icon
   to be chosen from samples.
-- In-app updater (v0.4, POS-style): tap the small ⬆ button, check
-  manually, download with %, system installer confirms. Needs the
-  one-time "install unknown apps" grant for this app.
+- In-app updater (POS-style, manual only): check from the web UI's
+  hamburger menu (v0.5 — the native ⬆ overlay button covered the
+  chat and was removed), download with %, system installer
+  confirms. Needs the one-time "install unknown apps" grant for
+  this app. The menu talks to native through the `NyiNative` JS
+  bridge (`checkUpdate()` → `window.__nyiUpdateInfo({current,
+  latest, notes, available, error})`, `installUpdate()`,
+  `currentVersion()`); release notes come from `release-notes.txt`
+  at the repo root, embedded into CI's `version.json` as `notes`.
 
 ## Layout
 
@@ -155,6 +161,7 @@ app/src/main/java/com/kohtet/nyi/
   AlarmScheduler.kt Exact alarms + 2-minute refresh chain
   Updater.kt        Update decisions: parse/compare/percent (tested)
   UpdateManager.kt  Update dialogs, APK download, installer intent
+  NyiNativeBridge.kt JS bridge (NyiNative) for the web UI menu
   RoutineReceiver.kt Alarm / refresh / boot / dismiss entry points
   RoutineService.kt Foreground service: wake server, trigger, play WAV
 app/src/test/       JVM unit tests (run in CI)

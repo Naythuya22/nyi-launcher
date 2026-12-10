@@ -88,4 +88,50 @@ class UpdaterTest {
     fun `apk file name carries the version`() {
         assertEquals("nyi-launcher-0.4.0.apk", Updater.apkFileName("0.4.0"))
     }
+
+    // ---- v0.5: release notes for the web UI menu ----
+
+    @Test
+    fun `notes are parsed when present`() {
+        val info = Updater.parseVersionJson(
+            """{"version":"0.5.0","apkUrl":"https://github.com/x/y.apk",""" +
+                """"notes":"Update ကို ☰ menu ထဲ ရွှေ့လိုက်ပါပြီ။\n⬆ ခလုတ် မရှိတော့ပါ။"}"""
+        )!!
+        assertEquals(
+            "Update ကို ☰ menu ထဲ ရွှေ့လိုက်ပါပြီ။\n⬆ ခလုတ် မရှိတော့ပါ။",
+            info.notes
+        )
+    }
+
+    @Test
+    fun `absent notes read as empty, not a failed check`() {
+        // Older CI payloads have no notes field at all.
+        val info = Updater.parseVersionJson(goodJson)!!
+        assertEquals("", info.notes)
+    }
+
+    @Test
+    fun `non-string notes read as empty, never a phantom failure`() {
+        for (notesJson in listOf("42", "null", "true", """{"x":1}""", """["a"]""")) {
+            val info = Updater.parseVersionJson(
+                """{"version":"0.5.0","apkUrl":"https://github.com/x/y.apk","notes":$notesJson}"""
+            )!!
+            assertEquals("notes=$notesJson", "", info.notes)
+        }
+    }
+
+    @Test
+    fun `oversized notes are truncated to the cap`() {
+        val longNotes = "a".repeat(Updater.MAX_NOTES_LENGTH + 500)
+        val info = Updater.parseVersionJson(
+            """{"version":"0.5.0","apkUrl":"https://github.com/x/y.apk","notes":"$longNotes"}"""
+        )!!
+        assertEquals(Updater.MAX_NOTES_LENGTH, info.notes.length)
+
+        val exactNotes = "b".repeat(Updater.MAX_NOTES_LENGTH)
+        val exact = Updater.parseVersionJson(
+            """{"version":"0.5.0","apkUrl":"https://github.com/x/y.apk","notes":"$exactNotes"}"""
+        )!!
+        assertEquals(exactNotes, exact.notes)
+    }
 }

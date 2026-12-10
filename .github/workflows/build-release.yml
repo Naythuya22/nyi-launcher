@@ -78,7 +78,17 @@ jobs:
           fi
           cp app/build/outputs/apk/release/app-release.apk nyi-launcher.apk
           APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/nyi-launcher.apk"
-          printf '{"version":"%s","apkUrl":"%s"}\n' "$VERSION" "$APK_URL" > version.json
+          # Embed release-notes.txt (repo root) as "notes" so the web
+          # UI menu can show what changed (v0.5). python3 builds the
+          # JSON so Burmese text, quotes and newlines escape safely;
+          # a missing notes file means notes="".
+          VERSION="$VERSION" APK_URL="$APK_URL" python3 - <<'PY'
+          import json, os, pathlib
+          notes_path = pathlib.Path("release-notes.txt")
+          notes = notes_path.read_text(encoding="utf-8").strip() if notes_path.exists() else ""
+          payload = {"version": os.environ["VERSION"], "apkUrl": os.environ["APK_URL"], "notes": notes}
+          pathlib.Path("version.json").write_text(json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           ls -la nyi-launcher.apk version.json
