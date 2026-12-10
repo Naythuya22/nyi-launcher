@@ -31,6 +31,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- In-app updater (v0.4): hand a downloaded release APK to the
+         system installer. Owner still confirms every install, and
+         must grant "install unknown apps" for this app once. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Android 11+ package visibility: we must declare that we look for Termux. -->
     <queries>
         <package android:name="com.termux" />
@@ -64,7 +69,19 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <!-- Alarm firing / 6-hour refresh / boot / dismiss. -->
+        <!-- Shares only cacheDir/updates (downloaded APK) with the
+             system installer, via a per-intent granted URI. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Alarm firing / 2-minute refresh / boot / dismiss. -->
         <receiver
             android:name=".RoutineReceiver"
             android:exported="false">

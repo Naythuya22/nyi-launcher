@@ -68,6 +68,9 @@ class MainActivity : ComponentActivity() {
 
     private var uiLoadedOnce = false
 
+    /** In-app updater (v0.4); created in onCreate, closed in onDestroy. */
+    private var updateManager: UpdateManager? = null
+
     // ---- Activity-result launchers (registered before onCreate returns) ----
 
     /** Runtime permission for waking Termux. */
@@ -117,6 +120,12 @@ class MainActivity : ComponentActivity() {
         retryButton = findViewById(R.id.retryButton)
 
         retryButton.setOnClickListener { startLaunchFlow() }
+
+        // Small update button (v0.4): manual POS-style check only.
+        updateManager = UpdateManager(this)
+        findViewById<Button>(R.id.updateButton).setOnClickListener {
+            updateManager?.showUpdateDialog()
+        }
 
         // targetSdk 35 draws edge-to-edge: pad the root by the system bars
         // (and the keyboard, when open) so the chat composer is never
@@ -187,9 +196,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
-        // v0.3: foregrounding refreshes the alarm schedule (throttled),
-        // so a chat edit made in this session re-arms without waiting
-        // for the 15-minute refresh chain.
+        // Foregrounding refreshes the alarm schedule (30 s throttle,
+        // v0.4), so a chat edit made in this session re-arms without
+        // waiting for the 2-minute refresh chain.
         if (RefreshPolicy.shouldRefreshOnForeground(
                 RoutineStore.lastRefreshMs(this), System.currentTimeMillis()
             )
@@ -223,12 +232,28 @@ class MainActivity : ComponentActivity() {
         // Persist cookies (the UI login token) before Android can kill us.
         CookieManager.getInstance().flush()
         webView.onPause()
+        // v0.4: leaving the app (screen off, switch away) refreshes
+        // the alarm schedule right now. A chat edit like "dinner in
+        // 4 minutes" is made inside this app and the screen goes off
+        // straight after — device-proven 2026-12-10 that waiting for
+        // the refresh chain missed it entirely. One localhost GET.
+        ioExecutor.execute {
+            try {
+                AlarmScheduler.refreshAndArm(applicationContext)
+            } catch (e: Exception) {
+                RoutineStore.log(
+                    applicationContext,
+                    "pause-refresh failed: ${e.message}"
+                )
+            }
+        }
         super.onPause()
     }
 
     override fun onDestroy() {
         generation++
         mainHandler.removeCallbacksAndMessages(null)
+        updateManager?.close()
         ioExecutor.shutdownNow()
         webView.destroy()
         super.onDestroy()

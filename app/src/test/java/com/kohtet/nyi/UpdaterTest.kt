@@ -1,0 +1,91 @@
+package com.kohtet.nyi
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** v0.4: in-app updater decisions (POS-style, manual check only). */
+class UpdaterTest {
+
+    private val goodJson =
+        """{"version":"0.4.0","apkUrl":"https://github.com/Naythuya22/nyi-launcher/releases/download/v0.4.0/nyi-launcher.apk"}"""
+
+    @Test
+    fun `version json from CI parses`() {
+        val info = Updater.parseVersionJson(goodJson)!!
+        assertEquals("0.4.0", info.version)
+        assertTrue(info.apkUrl.endsWith("nyi-launcher.apk"))
+    }
+
+    @Test
+    fun `v prefix is accepted and stripped`() {
+        val info = Updater.parseVersionJson(
+            """{"version":"v0.5.0","apkUrl":"https://github.com/x/y.apk"}"""
+        )!!
+        assertEquals("0.5.0", info.version)
+    }
+
+    @Test
+    fun `malformed payloads never become phantom updates`() {
+        assertNull(Updater.parseVersionJson("not json"))
+        assertNull(Updater.parseVersionJson("{}"))
+        assertNull(
+            Updater.parseVersionJson(
+                """{"version":"0.4.0"}"""
+            )
+        )
+        assertNull(
+            Updater.parseVersionJson(
+                """{"version":"soon","apkUrl":"https://github.com/x/y.apk"}"""
+            )
+        )
+        // Only our GitHub releases over HTTPS may reach the installer.
+        assertNull(
+            Updater.parseVersionJson(
+                """{"version":"9.9.9","apkUrl":"http://github.com/x/y.apk"}"""
+            )
+        )
+        assertNull(
+            Updater.parseVersionJson(
+                """{"version":"9.9.9","apkUrl":"https://evil.example/y.apk"}"""
+            )
+        )
+    }
+
+    @Test
+    fun `version comparison orders dotted numbers`() {
+        assertTrue(Updater.compareVersions("0.4.0", "0.3.0") > 0)
+        assertTrue(Updater.compareVersions("0.3.0", "0.4.0") < 0)
+        assertEquals(0, Updater.compareVersions("0.4.0", "0.4.0"))
+        assertEquals(0, Updater.compareVersions("0.4", "0.4.0"))
+        assertTrue(Updater.compareVersions("1.0.0", "0.9.9") > 0)
+        assertTrue(Updater.compareVersions("0.10.0", "0.9.0") > 0)
+        // Unparseable compares equal: never offer what we cannot reason about.
+        assertEquals(0, Updater.compareVersions("soon", "0.3.0"))
+    }
+
+    @Test
+    fun `update offered only when strictly newer`() {
+        val latest = UpdateInfo("0.4.0", "https://github.com/x/y.apk")
+        assertTrue(Updater.isUpdateAvailable("0.3.0", latest))
+        assertFalse(Updater.isUpdateAvailable("0.4.0", latest))
+        assertFalse(Updater.isUpdateAvailable("0.5.0", latest))
+    }
+
+    @Test
+    fun `download percent is clamped and honest about unknown size`() {
+        assertEquals(0, Updater.downloadPercent(0, 1000))
+        assertEquals(50, Updater.downloadPercent(500, 1000))
+        assertEquals(100, Updater.downloadPercent(1000, 1000))
+        assertEquals(100, Updater.downloadPercent(1500, 1000))
+        assertNull(Updater.downloadPercent(500, 0))
+        assertNull(Updater.downloadPercent(500, -1))
+    }
+
+    @Test
+    fun `apk file name carries the version`() {
+        assertEquals("nyi-launcher-0.4.0.apk", Updater.apkFileName("0.4.0"))
+    }
+}

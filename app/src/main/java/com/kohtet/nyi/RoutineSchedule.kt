@@ -145,13 +145,15 @@ object RepeatPolicy {
 }
 
 /**
- * Schedule-refresh policy, pure so it is unit-tested (v0.3).
- * The refresh alarm chains every [AlarmScheduler.REFRESH_MINUTES];
- * foregrounding the app also refreshes, throttled so flipping in
- * and out of the app does not hammer the server.
+ * Schedule-refresh policy, pure so it is unit-tested (v0.3, tuned
+ * v0.4). The refresh alarm chains every
+ * [AlarmScheduler.REFRESH_MINUTES] (2 minutes); foregrounding the
+ * app also refreshes, throttled to 30 s so flipping in and out of
+ * the app does not hammer the server, and pausing refreshes
+ * immediately (edit-then-screen-off must re-arm before the bell).
  */
 object RefreshPolicy {
-    const val FOREGROUND_THROTTLE_MS = 60_000L
+    const val FOREGROUND_THROTTLE_MS = 30_000L
 
     fun shouldRefreshOnForeground(lastRefreshMs: Long, nowMs: Long): Boolean =
         lastRefreshMs <= 0 || nowMs - lastRefreshMs >= FOREGROUND_THROTTLE_MS

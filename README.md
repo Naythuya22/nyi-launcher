@@ -43,9 +43,9 @@ chatting with ညီ). HyperOS suspends Termux with the screen off
 1. The app fetches `GET /api/routines` (auth token copied from the web
    UI login into app-private storage), caches the schedule, and arms
    one exact alarm for the next firing — `setAlarmClock` for wake,
-   `setExactAndAllowWhileIdle` for the rest — plus a 15-minute refresh chain (v0.3; was 6 hours — a chat edit minutes ahead never fired) so
-   chat-made schedule edits land without opening the app. Boot and
-   app-open also refresh. Server unreachable at refresh → cached
+   `setExactAndAllowWhileIdle` for the rest — plus a 2-minute refresh chain (v0.4; v0.3 was 15 minutes, before that 6 hours — chat edits minutes ahead never fired twice, device 2026-12-10) so
+   chat-made schedule edits land without opening the app. Boot,
+   app-open, foreground (30 s throttle) and app-pause also refresh. Server unreachable at refresh → cached
    schedule keeps alarms armed.
 2. On firing, a `mediaPlayback` foreground service wakes the Termux
    server if needed, `POST /api/routines/trigger {kind}` (120 s
@@ -136,8 +136,9 @@ the secrets before the first install avoids that entirely.
   and starts with `python server.py` on port 8080.
 - Icon is a placeholder (navy + white/amber spark vector). Final icon
   to be chosen from samples.
-- No in-app updater yet; `version.json` is published so one can be
-  added the same way as the POS/koncar apps.
+- In-app updater (v0.4, POS-style): tap the small ⬆ button, check
+  manually, download with %, system installer confirms. Needs the
+  one-time "install unknown apps" grant for this app.
 
 ## Layout
 
@@ -151,7 +152,9 @@ app/src/main/java/com/kohtet/nyi/
   MiniJson.kt       Dependency-free JSON parser (JVM-testable)
   RoutineApi.kt     GET /api/routines, POST trigger → WAV
   RoutineStore.kt   Cached schedule, token, wake bookkeeping, log
-  AlarmScheduler.kt Exact alarms + 15-minute refresh chain
+  AlarmScheduler.kt Exact alarms + 2-minute refresh chain
+  Updater.kt        Update decisions: parse/compare/percent (tested)
+  UpdateManager.kt  Update dialogs, APK download, installer intent
   RoutineReceiver.kt Alarm / refresh / boot / dismiss entry points
   RoutineService.kt Foreground service: wake server, trigger, play WAV
 app/src/test/       JVM unit tests (run in CI)

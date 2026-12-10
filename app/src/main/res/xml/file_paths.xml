@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider paths: only the updater's downloaded APK folder is
+     shared, and only with the system installer via a granted URI. -->
+<paths>
+    <cache-path
+        name="updates"
+        path="updates/" />
+</paths>

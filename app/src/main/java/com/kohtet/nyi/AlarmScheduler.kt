@@ -13,13 +13,16 @@ import java.time.ZoneId
  * app — not Termux — holds the alarms and plays the audio.
  *
  * Strategy: always keep exactly one routine alarm armed (the next
- * firing) plus one refresh alarm every 15 minutes (v0.3; was 6
- * hours — device-proven 2026-12-10 that a chat edit at 20:56 for
- * 20:58 never fired because the app only fetched on open). The
- * refresh is one localhost GET + re-arm, inexact so doze can batch
- * it; battery cost is negligible and the server piggybacks
- * pre-composition of a near firing on the same poll. If the server
- * is unreachable the cached schedule keeps the alarms correct.
+ * firing) plus one refresh alarm every 2 minutes (v0.4; v0.3 was
+ * 15 minutes, before that 6 hours — device-proven 2026-12-10 twice
+ * over: a chat edit at 20:56 for 20:58 never fired on open-only
+ * fetching, and dinner set 21:40 for 21:44 never fired because the
+ * 15-minute chain had not caught it). The refresh is one localhost
+ * GET + re-arm, inexact so doze can batch it; battery cost is
+ * negligible and the server piggybacks pre-composition of a near
+ * firing on the same poll. Foreground (30 s throttle) and pause
+ * refreshes cover the edit-then-screen-off path immediately. If
+ * the server is unreachable the cached schedule keeps alarms right.
  *
  * The wake firing uses setAlarmClock (the strongest guarantee Android
  * gives, exempt from doze and exact-alarm quotas). Other routines use
@@ -37,11 +40,11 @@ object AlarmScheduler {
 
     private const val REQ_FIRE = 1001
     private const val REQ_REFRESH = 1002
-    const val REFRESH_MINUTES = 15L
+    const val REFRESH_MINUTES = 2L
 
     /**
      * Fetch the freshest schedule we can (server first, cache fallback),
-     * arm the next firing + the 15-minute refresh. Blocking network
+     * arm the next firing + the 2-minute refresh. Blocking network
      * call — call off the main thread. Returns the armed firing.
      */
     fun refreshAndArm(context: Context): Firing? {

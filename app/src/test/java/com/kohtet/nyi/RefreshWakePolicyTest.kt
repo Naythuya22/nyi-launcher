@@ -9,18 +9,20 @@ import org.junit.Test
 class RefreshWakePolicyTest {
 
     @Test
-    fun `refresh chain is 15 minutes`() {
-        assertEquals(15L, AlarmScheduler.REFRESH_MINUTES)
+    fun `refresh chain is 2 minutes`() {
+        // v0.4: dinner set 21:40 for 21:44 never fired on the
+        // 15-minute chain (device 2026-12-10).
+        assertEquals(2L, AlarmScheduler.REFRESH_MINUTES)
     }
 
     @Test
-    fun `foreground refresh is throttled to one minute`() {
+    fun `foreground refresh is throttled to 30 seconds`() {
         assertTrue(RefreshPolicy.shouldRefreshOnForeground(0L, 1_000L))
         assertFalse(
-            RefreshPolicy.shouldRefreshOnForeground(100_000L, 130_000L)
+            RefreshPolicy.shouldRefreshOnForeground(100_000L, 129_999L)
         )
         assertTrue(
-            RefreshPolicy.shouldRefreshOnForeground(100_000L, 160_000L)
+            RefreshPolicy.shouldRefreshOnForeground(100_000L, 130_000L)
         )
     }
 
