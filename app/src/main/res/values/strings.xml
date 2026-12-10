@@ -51,4 +51,7 @@
     <string name="update_install_permission">ဒီ app ကနေ update တင်ခွင့် မရသေးပါ။ Settings မှာ "Allow from this source" ကို ဖွင့်ပေးပြီး ပြန်လာပါ — download လုပ်ထားတဲ့ ဖိုင် သိမ်းထားပြီးသားမို့ ထပ် download မလုပ်ရပါ။</string>
     <string name="update_open_settings">Settings ဖွင့်မည်</string>
     <string name="update_install_failed">Installer ဖွင့်လို့ မရပါ။</string>
+    <string name="stt_mic_denied">Mic ခွင့်ပြုချက် မရပါ — Settings မှာ ညီ app ကို Microphone ခွင့်ပြုပေးပါ</string>
+    <string name="stt_mic_failed">Mic ဖွင့်လို့ မရပါ — တခြား app သုံးနေလား စစ်ပြီး ပြန်စမ်းပါ</string>
+    <string name="stt_too_short">အသံ တိုလွန်းပါတယ် — နည်းနည်း ကြာကြာ ပြောကြည့်ပါ</string>
 </resources>

@@ -71,6 +71,17 @@ class MainActivity : ComponentActivity() {
     /** In-app updater; created in onCreate, closed in onDestroy. */
     private var updateManager: UpdateManager? = null
 
+    /** JS bridge (update + voice input); closed in onDestroy. */
+    private var nativeBridge: NyiNativeBridge? = null
+
+    /** Pending RECORD_AUDIO answer for the voice-input bridge. */
+    private var micPermissionCallback: ((Boolean) -> Unit)? = null
+    private val micPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            micPermissionCallback?.invoke(granted)
+            micPermissionCallback = null
+        }
+
     // ---- Activity-result launchers (registered before onCreate returns) ----
 
     /** Runtime permission for waking Termux. */
@@ -252,6 +263,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         generation++
         mainHandler.removeCallbacksAndMessages(null)
+        nativeBridge?.close()
         updateManager?.close()
         ioExecutor.shutdownNow()
         webView.destroy()
@@ -380,9 +392,12 @@ class MainActivity : ComponentActivity() {
         // browser in shouldOverrideUrlLoading below, so no remote
         // page ever sees this interface. See NyiNativeBridge.
         updateManager?.let { manager ->
-            webView.addJavascriptInterface(
-                NyiNativeBridge(this, webView, manager), "NyiNative"
-            )
+            val bridge = NyiNativeBridge(this, webView, manager) { callback ->
+                micPermissionCallback = callback
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            nativeBridge = bridge
+            webView.addJavascriptInterface(bridge, "NyiNative")
         }
 
         webView.webViewClient = object : WebViewClient() {

@@ -1,7 +1,11 @@
 package com.kohtet.nyi
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.os.Handler
+import androidx.core.content.ContextCompat
+import java.util.concurrent.Executors
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -48,10 +52,14 @@ import org.json.JSONObject
 class NyiNativeBridge(
     private val activity: Activity,
     private val webView: WebView,
-    private val updateManager: UpdateManager
+    private val updateManager: UpdateManager,
+    /** Ask Android for RECORD_AUDIO; callback gets granted?. */
+    private val requestMicPermission: ((Boolean) -> Unit) -> Unit = { it(false) }
 ) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val sttExecutor = Executors.newSingleThreadExecutor()
+    private val recorder = SttRecorder()
 
     @JavascriptInterface
     fun currentVersion(): String = updateManager.currentVersion()
@@ -82,6 +90,75 @@ class NyiNativeBridge(
                 null
             )
         }
+    }
+
+    // ---- Voice input (v0.6): floating mic in the web UI ----
+    // startRecording() begins native 16 kHz capture (permission
+    // first); stopRecording() ends it, POSTs the WAV to /api/stt,
+    // and reports window.__nyiSttResult({text,error}). The web side
+    // only fills the composer — never auto-sends.
+
+    @JavascriptInterface
+    fun startRecording() {
+        mainHandler.post {
+            if (activity.isFinishing || activity.isDestroyed) return@post
+            val granted = ContextCompat.checkSelfPermission(
+                activity, Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) beginRecording()
+            else requestMicPermission { ok ->
+                if (ok) beginRecording()
+                else deliverStt(null, activity.getString(R.string.stt_mic_denied))
+            }
+        }
+    }
+
+    private fun beginRecording() {
+        if (!recorder.start()) {
+            deliverStt(null, activity.getString(R.string.stt_mic_failed))
+        }
+    }
+
+    @JavascriptInterface
+    fun stopRecording() {
+        sttExecutor.execute {
+            val wav = recorder.stop()
+            if (wav == null) {
+                deliverStt(null, activity.getString(R.string.stt_too_short))
+                return@execute
+            }
+            when (val result = SttApi.transcribe(
+                wav, RoutineStore.token(activity)
+            )) {
+                is SttApi.Result.Text -> deliverStt(result.text, null)
+                is SttApi.Result.Failure -> deliverStt(
+                    null,
+                    // Web side turns this sentinel into the one-time
+                    // 78 MB model download offer.
+                    if (result.status == 503) "STT_MODEL_MISSING"
+                    else result.reason
+                )
+            }
+        }
+    }
+
+    private fun deliverStt(text: String?, error: String?) {
+        val payload = JSONObject()
+            .put("text", text ?: JSONObject.NULL)
+            .put("error", error ?: JSONObject.NULL)
+        mainHandler.post {
+            if (activity.isFinishing || activity.isDestroyed) return@post
+            webView.evaluateJavascript(
+                "window.__nyiSttResult && window.__nyiSttResult($payload)",
+                null
+            )
+        }
+    }
+
+    /** Activity teardown: drop any in-flight capture. */
+    fun close() {
+        recorder.cancel()
+        sttExecutor.shutdownNow()
     }
 
     @JavascriptInterface
