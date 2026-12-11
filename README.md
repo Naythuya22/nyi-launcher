@@ -63,6 +63,29 @@ wake still works via `setAlarmClock`, meals/bedtime degrade to inexact
 until granted). Also set **Battery: Unrestricted** and **Autostart**
 for this app itself, or HyperOS may delay its alarms.
 
+## Read-only screen vision (v0.7)
+
+ညီ can look at the screen when asked ("မျက်နှာပြင်မှာ ဘာရှိလဲ") — read
+only, never tap/type:
+
+1. The owner enables **ညီ — မျက်နှာပြင် ဖတ်ရန်** once in
+   Settings → Accessibility. The service declares
+   `canRetrieveWindowContent` + `canTakeScreenshot` and explicitly
+   `canPerformGestures=false`; the code has no gesture/action path.
+2. On connect it long-polls `GET /api/screen/next` (same
+   `X-Agent-Token` as the routines). `204` = nobody asked;
+   `200 {"id":...}` = capture now.
+3. Capture = UI tree from `rootInActiveWindow` (max 80 useful
+   elements: text/desc/class/bounds/clickable/editable/checked;
+   password nodes send `text=null, password=true` — their text is
+   never read) + a screenshot downscaled to longest side 1280,
+   JPEG q80, base64. Posted to `POST /api/screen/result`, or
+   `{"id":..., "error":...}` if capture fails. A failed screenshot
+   alone still sends the tree with `image_b64: null`.
+4. Server down / not yet updated → 5 s backoff, keeps polling, so
+   Termux restarts need no re-enable. Events are ignored; capture is
+   driven only by a server request id.
+
 ## One-time phone setup
 
 1. **Allow external apps in Termux.** In Termux:
@@ -164,6 +187,8 @@ app/src/main/java/com/kohtet/nyi/
   NyiNativeBridge.kt JS bridge (NyiNative) for the web UI menu
   RoutineReceiver.kt Alarm / refresh / boot / dismiss entry points
   RoutineService.kt Foreground service: wake server, trigger, play WAV
+  ScreenCaptureService.kt Read-only accessibility: poll, tree+screenshot, POST
+  ScreenSnapshot.kt  Capture payload model + JSON (tested)
 app/src/test/       JVM unit tests (run in CI)
 .github/workflows/  test → assembleRelease → GitHub Release (no artifacts)
 ```

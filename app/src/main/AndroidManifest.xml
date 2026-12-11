@@ -81,6 +81,23 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Read-only screen vision (v0.7): owner enables it in
+             Settings -> Accessibility. It can read the active window
+             (UI tree + screenshot) when ညီ is asked, and cannot tap,
+             swipe, or type (canPerformGestures=false in the config). -->
+        <service
+            android:name=".ScreenCaptureService"
+            android:exported="true"
+            android:label="@string/screen_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
         <!-- Alarm firing / 2-minute refresh / boot / dismiss. -->
         <receiver
             android:name=".RoutineReceiver"

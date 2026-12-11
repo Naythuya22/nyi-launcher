@@ -54,4 +54,8 @@
     <string name="stt_mic_denied">Mic ခွင့်ပြုချက် မရပါ — Settings မှာ ညီ app ကို Microphone ခွင့်ပြုပေးပါ</string>
     <string name="stt_mic_failed">Mic ဖွင့်လို့ မရပါ — တခြား app သုံးနေလား စစ်ပြီး ပြန်စမ်းပါ</string>
     <string name="stt_too_short">အသံ တိုလွန်းပါတယ် — နည်းနည်း ကြာကြာ ပြောကြည့်ပါ</string>
+
+    <!-- Read-only screen vision (v0.7): shown in Settings -> Accessibility -->
+    <string name="screen_service_label">ညီ — မျက်နှာပြင် ဖတ်ရန်</string>
+    <string name="screen_service_description">ညီ့ကို မေးတဲ့အခါမှ မျက်နှာပြင်ပေါ်က စာနဲ့ ပုံကို ဖတ်ပြီး ဒီဖုန်းထဲက ညီ့ server ကိုပဲ ပို့ပေးပါတယ်။ နှိပ်တာ၊ စာရိုက်တာ လုံးဝ မလုပ်ပါ။ Password အကွက်ထဲက စာကို ဘယ်တော့မှ မပို့ပါ။</string>
 </resources>
