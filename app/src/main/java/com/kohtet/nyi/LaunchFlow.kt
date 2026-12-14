@@ -130,7 +130,7 @@ class LaunchFlow(private val maxPollAttempts: Int = MAX_POLL_ATTEMPTS) {
 
         /** Poll attempts at which the wake command is re-sent. */
         val RESEND_AT_ATTEMPTS = setOf(30, 90)
-    } {
+    }
 
     /** First check after the app opens (or after tapping retry). */
     fun onFirstProbe(result: ProbeResult): LaunchDecision =
