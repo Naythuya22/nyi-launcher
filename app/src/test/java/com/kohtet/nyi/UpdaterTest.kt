@@ -22,7 +22,7 @@ class UpdaterTest {
     @Test
     fun `v prefix is accepted and stripped`() {
         val info = Updater.parseVersionJson(
-            """{"version":"v0.5.0","apkUrl":"https://github.com/x/y.apk"}"""
+            """{"version":"v0.5.0","apkUrl":"https://github.com/Naythuya22/nyi-launcher/releases/download/v0.5.0/nyi-launcher.apk"}"""
         )!!
         assertEquals("0.5.0", info.version)
     }
@@ -38,7 +38,7 @@ class UpdaterTest {
         )
         assertNull(
             Updater.parseVersionJson(
-                """{"version":"soon","apkUrl":"https://github.com/x/y.apk"}"""
+                """{"version":"soon","apkUrl":"https://github.com/Naythuya22/nyi-launcher/releases/download/v0.5.0/nyi-launcher.apk"}"""
             )
         )
         // Only our GitHub releases over HTTPS may reach the installer.
@@ -50,6 +50,18 @@ class UpdaterTest {
         assertNull(
             Updater.parseVersionJson(
                 """{"version":"9.9.9","apkUrl":"https://evil.example/y.apk"}"""
+            )
+        )
+        // v0.8.1: pinned to our repo — another GitHub account's
+        // release must never reach the installer.
+        assertNull(
+            Updater.parseVersionJson(
+                """{"version":"9.9.9","apkUrl":"https://github.com/someone-else/nyi-launcher/releases/download/v9.9.9/nyi-launcher.apk"}"""
+            )
+        )
+        assertNull(
+            Updater.parseVersionJson(
+                """{"version":"9.9.9","apkUrl":"https://github.com/Naythuya22/other-repo/releases/download/v9.9.9/x.apk"}"""
             )
         )
     }
@@ -68,7 +80,7 @@ class UpdaterTest {
 
     @Test
     fun `update offered only when strictly newer`() {
-        val latest = UpdateInfo("0.4.0", "https://github.com/x/y.apk")
+        val latest = UpdateInfo("0.4.0", "https://github.com/Naythuya22/nyi-launcher/releases/download/v0.5.0/nyi-launcher.apk")
         assertTrue(Updater.isUpdateAvailable("0.3.0", latest))
         assertFalse(Updater.isUpdateAvailable("0.4.0", latest))
         assertFalse(Updater.isUpdateAvailable("0.5.0", latest))
@@ -94,7 +106,7 @@ class UpdaterTest {
     @Test
     fun `notes are parsed when present`() {
         val info = Updater.parseVersionJson(
-            """{"version":"0.5.0","apkUrl":"https://github.com/x/y.apk",""" +
+            """{"version":"0.5.0","apkUrl":"https://github.com/Naythuya22/nyi-launcher/releases/download/v0.5.0/nyi-launcher.apk",""" +
                 """"notes":"Update ကို ☰ menu ထဲ ရွှေ့လိုက်ပါပြီ။\n⬆ ခလုတ် မရှိတော့ပါ။"}"""
         )!!
         assertEquals(
@@ -114,7 +126,7 @@ class UpdaterTest {
     fun `non-string notes read as empty, never a phantom failure`() {
         for (notesJson in listOf("42", "null", "true", """{"x":1}""", """["a"]""")) {
             val info = Updater.parseVersionJson(
-                """{"version":"0.5.0","apkUrl":"https://github.com/x/y.apk","notes":$notesJson}"""
+                """{"version":"0.5.0","apkUrl":"https://github.com/Naythuya22/nyi-launcher/releases/download/v0.5.0/nyi-launcher.apk","notes":$notesJson}"""
             )!!
             assertEquals("notes=$notesJson", "", info.notes)
         }
@@ -124,13 +136,13 @@ class UpdaterTest {
     fun `oversized notes are truncated to the cap`() {
         val longNotes = "a".repeat(Updater.MAX_NOTES_LENGTH + 500)
         val info = Updater.parseVersionJson(
-            """{"version":"0.5.0","apkUrl":"https://github.com/x/y.apk","notes":"$longNotes"}"""
+            """{"version":"0.5.0","apkUrl":"https://github.com/Naythuya22/nyi-launcher/releases/download/v0.5.0/nyi-launcher.apk","notes":"$longNotes"}"""
         )!!
         assertEquals(Updater.MAX_NOTES_LENGTH, info.notes.length)
 
         val exactNotes = "b".repeat(Updater.MAX_NOTES_LENGTH)
         val exact = Updater.parseVersionJson(
-            """{"version":"0.5.0","apkUrl":"https://github.com/x/y.apk","notes":"$exactNotes"}"""
+            """{"version":"0.5.0","apkUrl":"https://github.com/Naythuya22/nyi-launcher/releases/download/v0.5.0/nyi-launcher.apk","notes":"$exactNotes"}"""
         )!!
         assertEquals(exactNotes, exact.notes)
     }

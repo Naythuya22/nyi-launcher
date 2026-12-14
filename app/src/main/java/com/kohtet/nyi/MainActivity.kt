@@ -37,7 +37,10 @@ import java.util.concurrent.Executors
  * The flow, top to bottom:
  *   1. Probe http://127.0.0.1:8080/ — if the server answers, load the UI.
  *   2. If it is down, ask Termux (RUN_COMMAND intent) to start the server
- *      in the background, then poll once a second for up to 45 seconds.
+ *      in the background, then poll once a second for up to 180 seconds
+ *      (v0.8.1 — cold engine load alone measured 88 s on device).
+ *      Opening the launcher auto-runs ညီ; the owner never has to open
+ *      Termux by hand.
  *   3. Show the UI fullscreen in a WebView.
  *   4. Every failure lands on a Burmese status screen with a retry button.
  *      The owner never sees a blank white page.
@@ -54,7 +57,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var statusMessage: TextView
     private lateinit var retryButton: Button
 
-    private val flow = LaunchFlow(maxPollAttempts = 45)
+    private val flow = LaunchFlow()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
@@ -67,6 +70,12 @@ class MainActivity : ComponentActivity() {
     private var generation = 0
 
     private var uiLoadedOnce = false
+
+    /** Last failure screen shown, if any (drives retry behaviour). */
+    private var lastFailure: LaunchFailure? = null
+
+    /** True while the owner is over in Termux after a timeout retry. */
+    private var awaitingReturnFromTermux = false
 
     /** In-app updater; created in onCreate, closed in onDestroy. */
     private var updateManager: UpdateManager? = null
@@ -130,7 +139,7 @@ class MainActivity : ComponentActivity() {
         statusMessage = findViewById(R.id.statusMessage)
         retryButton = findViewById(R.id.retryButton)
 
-        retryButton.setOnClickListener { startLaunchFlow() }
+        retryButton.setOnClickListener { onRetryTapped() }
 
         // In-app updater: manual POS-style check only, reached from
         // the web UI's hamburger menu via the NyiNative bridge
@@ -206,6 +215,19 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        // v0.8.1: returning from Termux (timeout retry opened it to
+        // flush a queued/frozen wake) or simply re-opening the
+        // launcher onto a timeout/died screen auto-runs ညီ again —
+        // no extra tap. Permission/Termux-missing failures are not
+        // auto-retried (they would loop dialogs).
+        if (awaitingReturnFromTermux ||
+            (statusPanel.visibility == View.VISIBLE &&
+                (lastFailure == LaunchFailure.WAKE_TIMEOUT ||
+                    lastFailure == LaunchFailure.SERVER_DIED))
+        ) {
+            awaitingReturnFromTermux = false
+            startLaunchFlow()
+        }
         // Foregrounding refreshes the alarm schedule (30 s throttle,
         // v0.4), so a chat edit made in this session re-arms without
         // waiting for the 2-minute refresh chain.
@@ -275,6 +297,7 @@ class MainActivity : ComponentActivity() {
     // ------------------------------------------------------------------
 
     private fun startLaunchFlow() {
+        lastFailure = null
         val gen = ++generation
         showStatus(
             title = getString(R.string.waking_title),
@@ -349,7 +372,16 @@ class MainActivity : ComponentActivity() {
                 if (gen != generation) return@probeAsync
                 when (val decision = flow.onPoll(result, attempt)) {
                     LaunchDecision.LoadUi -> loadUi()
-                    LaunchDecision.KeepWaiting -> pollUntilUp(gen, attempt + 1)
+                    LaunchDecision.KeepWaiting -> {
+                        // v0.8.1: re-send the wake at 30 s / 90 s in
+                        // case the first intent was dropped while
+                        // Termux was frozen. The server lock makes
+                        // a re-send a safe no-op once a starter runs.
+                        if (attempt in LaunchFlow.RESEND_AT_ATTEMPTS) {
+                            TermuxWake.sendWakeCommand(this)
+                        }
+                        pollUntilUp(gen, attempt + 1)
+                    }
                     is LaunchDecision.ShowFailure -> showFailure(decision.failure)
                     LaunchDecision.WakeTermux -> Unit // never from polling
                 }
@@ -362,6 +394,8 @@ class MainActivity : ComponentActivity() {
     // ------------------------------------------------------------------
 
     private fun loadUi() {
+        lastFailure = null
+        awaitingReturnFromTermux = false
         statusPanel.visibility = View.GONE
         webView.visibility = View.VISIBLE
         if (uiLoadedOnce) webView.reload() else webView.loadUrl(NyiServer.URL)
@@ -371,7 +405,9 @@ class MainActivity : ComponentActivity() {
     private fun setUpWebView() {
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
-            setAcceptThirdPartyCookies(webView, true)
+            // v0.8.1: the UI is first-party localhost only; third-party
+            // cookies are never needed and stay off.
+            setAcceptThirdPartyCookies(webView, false)
         }
 
         webView.settings.apply {
@@ -521,7 +557,35 @@ class MainActivity : ComponentActivity() {
         if (retryLabel != null) retryButton.text = retryLabel
     }
 
+    /**
+     * Retry tap. After a wake timeout / server death, first bring
+     * Termux to the foreground — that flushes any wake intent HyperOS
+     * queued while Termux was frozen and unfreezes the process —
+     * then re-run the launch flow. Coming back to this app
+     * auto-retries too (see onResume).
+     */
+    private fun onRetryTapped() {
+        if (lastFailure == LaunchFailure.WAKE_TIMEOUT ||
+            lastFailure == LaunchFailure.SERVER_DIED
+        ) {
+            openTermuxForeground()
+        }
+        startLaunchFlow()
+    }
+
+    private fun openTermuxForeground() {
+        val launch = packageManager.getLaunchIntentForPackage(TermuxWake.PACKAGE)
+            ?: return
+        awaitingReturnFromTermux = true
+        try {
+            startActivity(launch)
+        } catch (_: ActivityNotFoundException) {
+            awaitingReturnFromTermux = false
+        }
+    }
+
     private fun showFailure(failure: LaunchFailure) {
+        lastFailure = failure
         val (title, message, retry) = when (failure) {
             LaunchFailure.TERMUX_MISSING -> Triple(
                 R.string.termux_missing_title,
@@ -536,12 +600,12 @@ class MainActivity : ComponentActivity() {
             LaunchFailure.WAKE_TIMEOUT -> Triple(
                 R.string.timeout_title,
                 R.string.timeout_message,
-                R.string.wake_again
+                R.string.wake_again_termux
             )
             LaunchFailure.SERVER_DIED -> Triple(
                 R.string.server_died_title,
                 R.string.server_died_message,
-                R.string.wake_again
+                R.string.wake_again_termux
             )
         }
         showStatus(getString(title), getString(message), busy = false, retryLabel = getString(retry))

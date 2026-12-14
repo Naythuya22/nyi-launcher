@@ -20,7 +20,7 @@ it alive as a floating mini-window.
    bash -lc "cd ~/ai-agent && nohup python server.py >/dev/null 2>&1 &"
    ```
 
-   Then it polls once a second for up to 45 seconds.
+   Then it polls once a second for up to 180 seconds.
 3. When the server answers, the web UI loads fullscreen in a WebView
    (JavaScript, DOM storage and cookies persist, so the UI login sticks;
    file picker and mic/camera permission bridges are wired).

@@ -6,7 +6,7 @@ import org.junit.Test
 
 class LaunchFlowTest {
 
-    private val flow = LaunchFlow(maxPollAttempts = 45)
+    private val flow = LaunchFlow()
 
     @Test
     fun `server already up loads the UI without waking Termux`() {
@@ -22,20 +22,23 @@ class LaunchFlowTest {
     fun `poll keeps waiting while server is still starting`() {
         assertEquals(LaunchDecision.KeepWaiting, flow.onPoll(ProbeResult.DOWN, attempt = 1))
         assertEquals(LaunchDecision.KeepWaiting, flow.onPoll(ProbeResult.DOWN, attempt = 44))
+        // v0.8.1: still waiting at 90 s and 179 s (cold load was 88 s).
+        assertEquals(LaunchDecision.KeepWaiting, flow.onPoll(ProbeResult.DOWN, attempt = 90))
+        assertEquals(LaunchDecision.KeepWaiting, flow.onPoll(ProbeResult.DOWN, attempt = 179))
     }
 
     @Test
     fun `poll loads UI as soon as server answers`() {
         assertEquals(LaunchDecision.LoadUi, flow.onPoll(ProbeResult.UP, attempt = 3))
         // Even on the very last allowed attempt, up means up.
-        assertEquals(LaunchDecision.LoadUi, flow.onPoll(ProbeResult.UP, attempt = 45))
+        assertEquals(LaunchDecision.LoadUi, flow.onPoll(ProbeResult.UP, attempt = 180))
     }
 
     @Test
     fun `poll gives up with timeout failure after max attempts`() {
         assertEquals(
             LaunchDecision.ShowFailure(LaunchFailure.WAKE_TIMEOUT),
-            flow.onPoll(ProbeResult.DOWN, attempt = 45)
+            flow.onPoll(ProbeResult.DOWN, attempt = 180)
         )
     }
 
@@ -59,6 +62,34 @@ class LaunchFlowTest {
         assertTrue(!command.contains("server.py >/dev/null"))
         // Wrapper removes the lock when the server exits (idle too).
         assertTrue(command.contains("rm -rf ~/.nyi/server.lock"))
+    }
+
+    @Test
+    fun `poll budget covers the measured cold start`() {
+        // Device 2026-12-14: engine load alone 88.23 s; old 45 s
+        // budget failed mid-start. v0.8.1 waits 180 s, re-sending
+        // the wake at 30 s and 90 s.
+        assertEquals(180, LaunchFlow.MAX_POLL_ATTEMPTS)
+        assertEquals(setOf(30, 90), LaunchFlow.RESEND_AT_ATTEMPTS)
+    }
+
+    @Test
+    fun `wake command lock is hardened`() {
+        val command = TermuxWakeCommand.ARGUMENTS.joinToString(" ")
+        // Wrapper writes its own pid inside the lock before python.
+        assertTrue(command.contains("server.lock/pid"))
+        // Pid-reuse guard: reclaim only if cmdline is not server.py.
+        assertTrue(command.contains("/proc/"))
+        assertTrue(command.contains("cmdline"))
+        // Fresh lock with no pid yet is "starting", not reclaimed.
+        assertTrue(command.contains("fresh lock"))
+        assertTrue(command.contains("-lt 60"))
+        // Detach + bounded wake-lock against HyperOS freeze/sleep.
+        assertTrue(command.contains("setsid"))
+        assertTrue(command.contains("nohup"))
+        assertTrue(command.contains("termux-wake-lock"))
+        assertTrue(command.contains("termux-wake-unlock"))
+        assertTrue(command.contains("sleep 240"))
     }
 
     @Test

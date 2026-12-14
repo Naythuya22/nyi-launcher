@@ -30,14 +30,22 @@ object Updater {
     const val VERSION_JSON_URL =
         "https://github.com/Naythuya22/nyi-launcher/releases/latest/download/version.json"
 
+    /**
+     * v0.8.1: the APK URL is pinned to this repo, not just github.com,
+     * so a tampered version.json cannot point the installer at
+     * another account's release.
+     */
+    const val APK_URL_PREFIX =
+        "https://github.com/Naythuya22/nyi-launcher/"
+
     /** Notes are menu text, not a document; cap what we carry/render. */
     const val MAX_NOTES_LENGTH = 2000
 
     /**
      * Parse CI's version.json. Returns null on anything unexpected —
      * a malformed payload must read as "check failed", never as a
-     * phantom update. The APK URL must be HTTPS on github.com, the
-     * only place our releases live.
+     * phantom update. The APK URL must be HTTPS under this repo
+     * ([APK_URL_PREFIX]), the only place our releases live.
      */
     fun parseVersionJson(json: String): UpdateInfo? {
         val root = MiniJson.parse(json) as? Map<*, *> ?: return null
@@ -45,7 +53,7 @@ object Updater {
             ?: return null
         val apkUrl = (root["apkUrl"] as? String)?.trim() ?: return null
         if (parseVersion(version) == null) return null
-        if (!apkUrl.startsWith("https://github.com/")) return null
+        if (!apkUrl.startsWith(APK_URL_PREFIX)) return null
         // Notes are optional display text: absent or non-string reads
         // as "", never as a failed check. Oversized notes truncate.
         val notes = (root["notes"] as? String)?.take(MAX_NOTES_LENGTH) ?: ""

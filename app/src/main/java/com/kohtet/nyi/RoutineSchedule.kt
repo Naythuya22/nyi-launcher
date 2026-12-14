@@ -164,19 +164,23 @@ object RefreshPolicy {
 }
 
 /**
- * Server-wake policy, pure so it is unit-tested (v0.3). Screen-off
- * wake gets a patient 90 s poll (Termux cold start + Flask import
- * on a sleeping phone is slow) with one re-send of the wake command
- * halfway, in case the first intent was dropped while Termux was
- * still frozen.
+ * Server-wake policy, pure so it is unit-tested (v0.3, widened
+ * v0.8.1). Screen-off wake gets a patient 180 s poll — device
+ * evidence 2026-12-14: cold engine load alone took 88.23 s, so
+ * the old 90 s budget timed out mid-start. The wake command is
+ * re-sent at 30 s and 90 s in case an intent was dropped while
+ * Termux was still frozen; the lock makes re-sends safe no-ops
+ * once a starter is running.
  */
 object WakePolicy {
-    const val POLL_TIMEOUT_MS = 90_000L
-    const val RESEND_AFTER_MS = 30_000L
+    const val POLL_TIMEOUT_MS = 180_000L
+    val RESEND_AFTER_MS = listOf(30_000L, 90_000L)
     const val POLL_INTERVAL_MS = 1_000L
 
-    fun shouldResend(elapsedMs: Long, alreadyResent: Boolean): Boolean =
-        !alreadyResent && elapsedMs >= RESEND_AFTER_MS
+    /** True when the [resendsDone]-th re-send (0-based count) is due. */
+    fun shouldResend(elapsedMs: Long, resendsDone: Int): Boolean =
+        resendsDone in RESEND_AFTER_MS.indices &&
+            elapsedMs >= RESEND_AFTER_MS[resendsDone]
 
     fun timedOut(elapsedMs: Long): Boolean = elapsedMs >= POLL_TIMEOUT_MS
 }

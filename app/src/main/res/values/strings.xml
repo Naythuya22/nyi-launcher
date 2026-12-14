@@ -4,7 +4,7 @@
 
     <string name="waking_title">ညီ နိုးနေပါတယ်…</string>
     <string name="waking_message">ခဏစောင့်ပါ — server တက်လာအောင် စစ်နေပါတယ်။</string>
-    <string name="starting_message">Termux ကို နှိုးပြီး ညီ့ server ကို စတင်နေပါတယ်။ ပထမအကြိမ်ဆို စက္ကန့်ပိုင်း ကြာနိုင်ပါတယ်။</string>
+    <string name="starting_message">ညီ့ကို အလိုအလျောက် နှိုးနေပါတယ် — Termux ဖွင့်စရာ မလိုပါ။ အေးနေတဲ့ server ဆို ၁–၂ မိနစ် ကြာနိုင်ပါတယ်၊ ဒီမျက်နှာပြင်မှာပဲ စောင့်ပါနော်။</string>
 
     <string name="termux_missing_title">Termux မတွေ့ပါ</string>
     <string name="termux_missing_message">ဒီ app က ညီ့ကို Termux ထဲကနေ နှိုးပေးတာပါ။ Termux app ကို အရင် install လုပ်ပြီးမှ ပြန်စမ်းပါ။</string>
@@ -20,6 +20,7 @@
 
     <string name="retry">ပြန်စမ်းမည်</string>
     <string name="wake_again">ပြန်နှိုးမည်</string>
+    <string name="wake_again_termux">Termux ဖွင့်ပြီး ပြန်နှိုးမည်</string>
 
     <!-- Voice routine alarm (v0.2) -->
     <string name="routine_channel_name">ညီ သတိပေးအသံ</string>

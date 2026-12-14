@@ -47,12 +47,16 @@ class RefreshWakePolicyTest {
     }
 
     @Test
-    fun `wake poll is patient with one resend`() {
-        assertFalse(WakePolicy.shouldResend(29_999L, alreadyResent = false))
-        assertTrue(WakePolicy.shouldResend(30_000L, alreadyResent = false))
-        assertFalse(WakePolicy.shouldResend(60_000L, alreadyResent = true))
-        assertFalse(WakePolicy.timedOut(89_999L))
-        assertTrue(WakePolicy.timedOut(90_000L))
+    fun `wake poll is patient with two resends`() {
+        // v0.8.1: 180 s budget (cold load measured 88.23 s),
+        // re-sends due at 30 s and 90 s, then no more.
+        assertFalse(WakePolicy.shouldResend(29_999L, resendsDone = 0))
+        assertTrue(WakePolicy.shouldResend(30_000L, resendsDone = 0))
+        assertFalse(WakePolicy.shouldResend(89_999L, resendsDone = 1))
+        assertTrue(WakePolicy.shouldResend(90_000L, resendsDone = 1))
+        assertFalse(WakePolicy.shouldResend(179_000L, resendsDone = 2))
+        assertFalse(WakePolicy.timedOut(179_999L))
+        assertTrue(WakePolicy.timedOut(180_000L))
     }
 
     @Test

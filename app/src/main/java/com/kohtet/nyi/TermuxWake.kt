@@ -76,8 +76,8 @@ object TermuxWake {
      * only said "server unreachable" — permission, refusal and
      * timeout were indistinguishable. Now each step is logged with
      * elapsed time and the outcome drives a specific Burmese
-     * failure message. Poll is patient (WakePolicy: 90 s, one
-     * wake re-send at 30 s). Call off the main thread.
+     * failure message. Poll is patient (WakePolicy: 180 s, wake
+     * re-sends at 30 s and 90 s). Call off the main thread.
      */
     fun ensureServerUpDetailed(context: Context): WakeOutcome {
         val started = System.currentTimeMillis()
@@ -112,7 +112,7 @@ object TermuxWake {
                 return WakeOutcome.REFUSED
             }
         }
-        var resent = false
+        var resendsDone = 0
         while (!WakePolicy.timedOut(elapsed())) {
             Thread.sleep(WakePolicy.POLL_INTERVAL_MS)
             if (ServerHealth.probe() == ProbeResult.UP) {
@@ -120,8 +120,8 @@ object TermuxWake {
                     context, "wake: server up after ${elapsed()}ms")
                 return WakeOutcome.WOKE
             }
-            if (WakePolicy.shouldResend(elapsed(), resent)) {
-                resent = true
+            if (WakePolicy.shouldResend(elapsed(), resendsDone)) {
+                resendsDone++
                 val again = sendWakeCommand(context)
                 RoutineStore.log(
                     context,
