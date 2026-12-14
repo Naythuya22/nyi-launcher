@@ -23,6 +23,7 @@
 
     <!-- Voice routine alarm (v0.2) -->
     <string name="routine_channel_name">ညီ သတိပေးအသံ</string>
+    <string name="routine_alarm_fail_channel_name">ညီ နှိုးချိန် မအောင်မြင် အသံ</string>
     <string name="routine_channel_description">နှိုးချိန်၊ ထမင်းချိန်၊ အိပ်ချိန် သတိပေးချက်များ</string>
     <string name="routine_notification_title">ညီ — %1$s</string>
     <string name="routine_preparing">ညီ စကားဖွဲ့နေပါတယ်…</string>

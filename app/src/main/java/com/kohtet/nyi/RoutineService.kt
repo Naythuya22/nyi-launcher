@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -201,12 +202,75 @@ class RoutineService : Service() {
 
     private fun showFailure(kind: RoutineKind, reason: String) {
         ensureChannel()
-        val notification = baseNotification(
+        val builder = baseNotification(
             kind,
             getString(R.string.routine_failed, kind.labelMy, reason.take(160))
-        ).setOngoing(false).build()
+        ).setOngoing(false)
+        if (kind == RoutineKind.WAKE) {
+            // v0.8: a silent failure notification does not wake anyone.
+            // Wake failures ride the alarm-sound channel AND play the
+            // system alarm tone directly (channel sound alone can be
+            // muted per-channel by the OS/user).
+            ensureAlarmFailChannel()
+            builder.setChannelId(ALARM_FAIL_CHANNEL_ID)
+        }
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(FAILURE_NOTIFICATION_ID, notification)
+        manager.notify(FAILURE_NOTIFICATION_ID, builder.build())
+        if (kind == RoutineKind.WAKE) playFailAlarm()
+    }
+
+    /** Play the system alarm tone ~15 s on the alarm stream. */
+    private fun playFailAlarm() {
+        try {
+            ensureAudible(RoutineKind.WAKE)
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: return
+            val mp = MediaPlayer()
+            player = mp
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            mp.setDataSource(this, uri)
+            mp.isLooping = true
+            mp.prepare()
+            mp.start()
+            RoutineStore.log(this, "wake failure: playing alarm tone")
+            Thread.sleep(FAIL_ALARM_MS)
+            try { mp.stop() } catch (_: Exception) {}
+            mp.release()
+            if (player === mp) player = null
+        } catch (e: Exception) {
+            RoutineStore.log(this, "wake failure alarm tone failed: ${e.message}")
+        }
+    }
+
+    private fun ensureAlarmFailChannel() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (manager.getNotificationChannel(ALARM_FAIL_CHANNEL_ID) == null) {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    ALARM_FAIL_CHANNEL_ID,
+                    getString(R.string.routine_alarm_fail_channel_name),
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = getString(R.string.routine_channel_description)
+                    if (uri != null) {
+                        setSound(
+                            uri,
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ALARM)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                        )
+                    }
+                }
+            )
+        }
     }
 
     private fun baseNotification(kind: RoutineKind, text: String): NotificationCompat.Builder {
@@ -275,5 +339,7 @@ class RoutineService : Service() {
         const val CHANNEL_ID = "nyi_routines"
         const val NOTIFICATION_ID = 2001
         const val FAILURE_NOTIFICATION_ID = 2002
+        const val ALARM_FAIL_CHANNEL_ID = "nyi_wake_fail_alarm"
+        const val FAIL_ALARM_MS = 15_000L
     }
 }

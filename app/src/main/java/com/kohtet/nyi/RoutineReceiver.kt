@@ -33,6 +33,16 @@ class RoutineReceiver : BroadcastReceiver() {
                 refreshAsync(context)
             }
 
+            AlarmScheduler.ACTION_PREWAKE -> {
+                // T-5min: wake the server (lock+log command) and fetch
+                // the schedule, which piggybacks pre-composition on
+                // the server. No voice, no notification — if this
+                // fails, the firing path retries and reports honestly.
+                val kind = intent.getStringExtra(AlarmScheduler.EXTRA_KIND)
+                RoutineStore.log(context, "prewake fired for $kind")
+                preWakeAsync(context)
+            }
+
             AlarmScheduler.ACTION_REFRESH,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
@@ -47,6 +57,25 @@ class RoutineReceiver : BroadcastReceiver() {
                 // Re-arm the real next routine (the cancelled alarm may
                 // have been a repeat standing in for it).
                 refreshAsync(context)
+            }
+        }
+    }
+
+    private fun preWakeAsync(context: Context) {
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        Executors.newSingleThreadExecutor().execute {
+            try {
+                val outcome = TermuxWake.ensureServerUpDetailed(appContext)
+                RoutineStore.log(appContext, "prewake outcome: $outcome")
+                // Fetching the schedule triggers server-side
+                // pre-composition of the near firing, and re-arms
+                // firing + refresh from the freshest schedule.
+                AlarmScheduler.refreshAndArm(appContext)
+            } catch (e: Exception) {
+                RoutineStore.log(appContext, "prewake failed: ${e.message}")
+            } finally {
+                pending.finish()
             }
         }
     }

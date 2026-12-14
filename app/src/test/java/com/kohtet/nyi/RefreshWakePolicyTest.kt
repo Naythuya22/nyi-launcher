@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
 
 /** v0.3: schedule freshness + screen-off wake policy. */
 class RefreshWakePolicyTest {
@@ -52,5 +53,24 @@ class RefreshWakePolicyTest {
         assertFalse(WakePolicy.shouldResend(60_000L, alreadyResent = true))
         assertFalse(WakePolicy.timedOut(89_999L))
         assertTrue(WakePolicy.timedOut(90_000L))
+    }
+
+    @Test
+    fun `prewake is five minutes before the firing`() {
+        val firing = Firing(RoutineKind.BREAKFAST, LocalDateTime.of(2026, 12, 14, 7, 30))
+        assertEquals(
+            LocalDateTime.of(2026, 12, 14, 7, 25),
+            PreWakePolicy.preWakeAt(firing, LocalDateTime.of(2026, 12, 14, 7, 0))
+        )
+        assertEquals(5L, PreWakePolicy.PREWAKE_MINUTES)
+    }
+
+    @Test
+    fun `no prewake when firing is within the window or past`() {
+        val firing = Firing(RoutineKind.WAKE, LocalDateTime.of(2026, 12, 14, 6, 30))
+        // Exactly at T-5: too late to arm, firing path wakes itself.
+        assertEquals(null, PreWakePolicy.preWakeAt(firing, LocalDateTime.of(2026, 12, 14, 6, 25)))
+        assertEquals(null, PreWakePolicy.preWakeAt(firing, LocalDateTime.of(2026, 12, 14, 6, 29)))
+        assertEquals(null, PreWakePolicy.preWakeAt(firing, LocalDateTime.of(2026, 12, 14, 7, 0)))
     }
 }

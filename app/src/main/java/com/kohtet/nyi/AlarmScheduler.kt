@@ -35,11 +35,13 @@ object AlarmScheduler {
     const val ACTION_FIRE = "com.kohtet.nyi.ACTION_ROUTINE_FIRE"
     const val ACTION_REFRESH = "com.kohtet.nyi.ACTION_ROUTINE_REFRESH"
     const val ACTION_DISMISS = "com.kohtet.nyi.ACTION_ROUTINE_DISMISS"
+    const val ACTION_PREWAKE = "com.kohtet.nyi.ACTION_ROUTINE_PREWAKE"
     const val EXTRA_KIND = "kind"
     const val EXTRA_IS_REPEAT = "is_repeat"
 
     private const val REQ_FIRE = 1001
     private const val REQ_REFRESH = 1002
+    private const val REQ_PREWAKE = 1003
     const val REFRESH_MINUTES = 2L
 
     /**
@@ -76,6 +78,7 @@ object AlarmScheduler {
             return null
         }
         armFiring(context, firing, isRepeat = false)
+        armPreWake(context, firing)
         armRefresh(context)
         RoutineStore.log(context, "armed ${firing.kind.wire} at ${firing.at}")
         return firing
@@ -86,6 +89,38 @@ object AlarmScheduler {
         val at = LocalDateTime.now().plusMinutes(RepeatPolicy.WAKE_REPEAT_MINUTES)
         armFiring(context, Firing(RoutineKind.WAKE, at), isRepeat = true)
         RoutineStore.log(context, "armed wake repeat at $at")
+    }
+
+    /**
+     * Arm the T-5min pre-wake for [firing] (v0.8). Separate request
+     * code from the firing alarm, so re-arming one never replaces the
+     * other. Exact when permitted (it must land before the bell);
+     * inexact fallback mirrors armFiring. No pre-wake when the firing
+     * is already within the window — the firing path wakes itself.
+     */
+    fun armPreWake(context: Context, firing: Firing) {
+        val at = PreWakePolicy.preWakeAt(firing, LocalDateTime.now()) ?: return
+        val am = alarmManager(context)
+        val triggerMs = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val intent = Intent(context, RoutineReceiver::class.java).apply {
+            action = ACTION_PREWAKE
+            putExtra(EXTRA_KIND, firing.kind.wire)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context, REQ_PREWAKE, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            if (canScheduleExact(context)) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pending)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pending)
+            }
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pending)
+            RoutineStore.log(context, "prewake exact refused (${e.message}); armed inexact")
+        }
+        RoutineStore.log(context, "armed prewake for ${firing.kind.wire} at $at")
     }
 
     fun cancelPendingFire(context: Context) {

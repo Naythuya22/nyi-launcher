@@ -43,8 +43,22 @@ class LaunchFlowTest {
     fun `wake command starts the agent server detached`() {
         val command = TermuxWakeCommand.ARGUMENTS.joinToString(" ")
         assertTrue(command.contains("cd ~/ai-agent"))
-        assertTrue(command.contains("nohup python server.py"))
+        assertTrue(command.contains("python server.py"))
         assertEquals("/data/data/com.termux/files/usr/bin/bash", TermuxWakeCommand.BASH_PATH)
+    }
+
+    @Test
+    fun `wake command is lock and log guarded`() {
+        // v0.8: exactly one starter (atomic mkdir lock), stale lock
+        // reclaimed only when its pid is dead, output to a real log.
+        val command = TermuxWakeCommand.ARGUMENTS.joinToString(" ")
+        assertTrue(command.contains("mkdir ~/.nyi/server.lock"))
+        assertTrue(command.contains("kill -0"))
+        assertTrue(command.contains("server.pid"))
+        assertTrue(command.contains(">> ~/.nyi/server.log"))
+        assertTrue(!command.contains("server.py >/dev/null"))
+        // Wrapper removes the lock when the server exits (idle too).
+        assertTrue(command.contains("rm -rf ~/.nyi/server.lock"))
     }
 
     @Test

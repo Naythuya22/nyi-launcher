@@ -10,18 +10,52 @@ object NyiServer {
 /**
  * The exact command Termux is asked to run when the server is down.
  *
- * `nohup ... &` detaches the server from the short-lived shell Termux
- * spawns for us, so the server keeps running after that shell exits.
- * Output goes to /dev/null: this launcher is not a log viewer, and the
- * server has its own logging inside Termux.
+ * v0.8 (R53 reliability): lock + log. The old command was a bare
+ * `nohup python server.py >/dev/null 2>&1 &` — the 30 s re-send could
+ * start a second server racing for port 8080, and every failure
+ * (port taken, import error) vanished into /dev/null, so a failed
+ * 07:32 breakfast reminder left no evidence at all.
+ *
+ * Now: an atomic mkdir lock (~/.nyi/server.lock) admits exactly one
+ * starter; a stale lock whose pid is dead is reclaimed once; the
+ * server runs under a wrapper that removes the lock when it exits
+ * (idle shutdown included); stdout/stderr append to ~/.nyi/server.log
+ * with a timestamped start line, so the next failure is diagnosable
+ * from Termux with `tail ~/.nyi/server.log`.
  */
 object TermuxWakeCommand {
     const val BASH_PATH = "/data/data/com.termux/files/usr/bin/bash"
     const val WORKDIR = "/data/data/com.termux/files/home/ai-agent"
+    const val LOCK_DIR = "~/.nyi/server.lock"
+    const val LOG_FILE = "~/.nyi/server.log"
     val ARGUMENTS: Array<String> = arrayOf(
         "-lc",
-        "cd ~/ai-agent && nohup python server.py >/dev/null 2>&1 &"
+        "cd ~/ai-agent && mkdir -p ~/.nyi && " +
+            "if ! mkdir ~/.nyi/server.lock 2>/dev/null; then " +
+            "pid=\$(cat ~/.nyi/server.pid 2>/dev/null); " +
+            "if [ -n \"\$pid\" ] && kill -0 \$pid 2>/dev/null; then " +
+            "echo \"\$(date '+%F %T') wake: server already starting/running pid=\$pid\" >> ~/.nyi/server.log; exit 0; fi; " +
+            "rm -rf ~/.nyi/server.lock; mkdir ~/.nyi/server.lock 2>/dev/null || exit 0; fi; " +
+            "echo \"\$(date '+%F %T') wake: starting server\" >> ~/.nyi/server.log; " +
+            "nohup bash -c 'python server.py >> ~/.nyi/server.log 2>&1; rm -rf ~/.nyi/server.lock' >/dev/null 2>&1 & " +
+            "echo \$! > ~/.nyi/server.pid"
     )
+}
+
+/**
+ * Pre-wake policy (v0.8), pure so it is unit-tested: wake the server
+ * [PREWAKE_MINUTES] before a firing so cold start + compose happen
+ * before the bell, not after it. A firing closer than that needs no
+ * pre-wake — the firing path wakes the server itself.
+ */
+object PreWakePolicy {
+    const val PREWAKE_MINUTES = 5L
+
+    /** When to pre-wake for [firing], or null if too close / past. */
+    fun preWakeAt(firing: Firing, now: java.time.LocalDateTime): java.time.LocalDateTime? {
+        val at = firing.at.minusMinutes(PREWAKE_MINUTES)
+        return if (at.isAfter(now)) at else null
+    }
 }
 
 /** Result of one health-check request to the local server. */
