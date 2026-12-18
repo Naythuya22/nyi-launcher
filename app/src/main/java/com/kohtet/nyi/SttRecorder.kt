@@ -261,7 +261,7 @@ class SttRecorder {
                 record.release()
                 if (autoStopped) {
                     val cb = onAutoStop
-                    onAutoStop = null
+                    this@SttRecorder.onAutoStop = null
                     cb?.invoke()
                 }
             }
