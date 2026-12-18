@@ -57,3 +57,57 @@ class SttRecorderTest {
         assertTrue(WavEncoder.atCap(WavEncoder.MAX_SAMPLES + 4096))
     }
 }
+
+/** v0.9: Live VAD auto-stop (pure logic). */
+class VadDetectorTest {
+
+    private fun feedAll(
+        vad: VadDetector, rms: Double, chunks: Int, chunkMs: Long = 100
+    ): VadDetector.Event {
+        var ev = VadDetector.Event.NONE
+        repeat(chunks) { ev = vad.feed(rms, chunkMs) }
+        return ev
+    }
+
+    @org.junit.Test
+    fun `speech then silence ends turn`() {
+        val vad = VadDetector()
+        // 1 s loud, then quiet: ends once silence reaches 1.2 s.
+        assertEquals(VadDetector.Event.NONE, feedAll(vad, 0.1, 10))
+        assertEquals(VadDetector.Event.NONE, feedAll(vad, 0.0, 11))
+        assertEquals(
+            VadDetector.Event.END_SPEECH, vad.feed(0.0, 100))
+    }
+
+    @org.junit.Test
+    fun `short blip does not end turn`() {
+        val vad = VadDetector()
+        feedAll(vad, 0.1, 2)               // 200 ms < MIN_SPEECH
+        assertEquals(VadDetector.Event.NONE, feedAll(vad, 0.0, 20))
+    }
+
+    @org.junit.Test
+    fun `nobody speaking ends empty`() {
+        val vad = VadDetector()
+        assertEquals(VadDetector.Event.NONE, feedAll(vad, 0.0, 149))
+        assertEquals(
+            VadDetector.Event.END_EMPTY, vad.feed(0.0, 100))
+    }
+
+    @org.junit.Test
+    fun `continuous speech hits cap`() {
+        val vad = VadDetector()
+        assertEquals(VadDetector.Event.NONE, feedAll(vad, 0.1, 299))
+        assertEquals(
+            VadDetector.Event.END_CAP, vad.feed(0.1, 100))
+    }
+
+    @org.junit.Test
+    fun `rms normalisation`() {
+        assertEquals(0.0, VadDetector.rms(ShortArray(0), 0), 0.0)
+        assertEquals(
+            0.5, VadDetector.rms(shortArrayOf(16384, -16384), 2), 1e-9)
+        assertTrue(VadDetector.rms(shortArrayOf(1000), 1) <
+            VadDetector.RMS_THRESHOLD)
+    }
+}

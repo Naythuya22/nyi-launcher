@@ -107,6 +107,65 @@ object SttApi {
     }
 }
 
+
+/**
+ * Voice-activity detector for Live mode (v0.9): pure logic, no
+ * Android — fed one RMS value per audio chunk with its duration.
+ * Speech starts when RMS crosses [RMS_THRESHOLD]; the turn ends
+ * after [SILENCE_MS] of quiet following at least [MIN_SPEECH_MS]
+ * of speech. Hard cap [MAX_MS]; if nobody speaks within
+ * [NO_SPEECH_MS] the turn ends empty so the UI can re-listen/idle
+ * instead of hanging forever.
+ */
+class VadDetector {
+    enum class Event { NONE, END_SPEECH, END_EMPTY, END_CAP }
+
+    private var elapsedMs = 0L
+    private var speechStartMs = -1L
+    private var lastLoudMs = 0L
+
+    val heardSpeech: Boolean get() = speechStartMs >= 0
+
+    fun feed(rms: Double, chunkMs: Long): Event {
+        elapsedMs += chunkMs
+        if (rms > RMS_THRESHOLD) {
+            if (speechStartMs < 0) speechStartMs = elapsedMs
+            lastLoudMs = elapsedMs
+        }
+        if (elapsedMs >= MAX_MS) return Event.END_CAP
+        if (speechStartMs < 0) {
+            return if (elapsedMs >= NO_SPEECH_MS) Event.END_EMPTY
+                   else Event.NONE
+        }
+        val speechSpan = lastLoudMs - speechStartMs
+        if (speechSpan >= MIN_SPEECH_MS &&
+            elapsedMs - lastLoudMs >= SILENCE_MS) {
+            return Event.END_SPEECH
+        }
+        return Event.NONE
+    }
+
+    companion object {
+        // ~0.02 of full scale, matching the web UI's RMS gate.
+        const val RMS_THRESHOLD = 0.02
+        const val SILENCE_MS = 1200L
+        const val MIN_SPEECH_MS = 300L
+        const val MAX_MS = 30_000L
+        const val NO_SPEECH_MS = 15_000L
+
+        /** RMS of 16-bit PCM samples, normalised to 0..1. */
+        fun rms(samples: ShortArray, count: Int): Double {
+            if (count <= 0) return 0.0
+            var sum = 0.0
+            for (i in 0 until count) {
+                val v = samples[i] / 32768.0
+                sum += v * v
+            }
+            return kotlin.math.sqrt(sum / count)
+        }
+    }
+}
+
 /**
  * One-shot AudioRecord capture. start() spawns the read loop;
  * stop() ends it and returns the WAV (or null if nothing usable).
@@ -116,14 +175,32 @@ class SttRecorder {
 
     @Volatile
     private var recording = false
+    @Volatile
+    private var liveMode = false
+    @Volatile
+    private var onAutoStop: (() -> Unit)? = null
     private var thread: Thread? = null
     private val pcm = ByteArrayOutputStream()
 
     val isRecording: Boolean get() = recording
 
+    fun start(): Boolean = startInternal(live = false, onAutoStop = null)
+
+    /**
+     * Live mode (v0.9): VAD auto-stop. [onAutoStop] fires on the
+     * record thread when silence/cap/no-speech ends the turn; the
+     * bridge then calls stop() + uploads. Manual stopRecording
+     * semantics are untouched.
+     */
+    fun startLive(onAutoStop: () -> Unit): Boolean =
+        startInternal(live = true, onAutoStop = onAutoStop)
+
     /** False if the mic could not be opened (busy/denied upstream). */
     @SuppressLint("MissingPermission") // bridge checks RECORD_AUDIO first
-    fun start(): Boolean {
+    private fun startInternal(
+        live: Boolean,
+        onAutoStop: (() -> Unit)?
+    ): Boolean {
         if (recording) return true
         val minBuffer = AudioRecord.getMinBufferSize(
             WavEncoder.SAMPLE_RATE,
@@ -147,9 +224,13 @@ class SttRecorder {
             return false
         }
         synchronized(pcm) { pcm.reset() }
+        liveMode = live
+        this.onAutoStop = onAutoStop
         recording = true
         thread = Thread {
             val chunk = ShortArray(4096)
+            val vad = if (live) VadDetector() else null
+            var autoStopped = false
             try {
                 record.startRecording()
                 while (recording) {
@@ -163,6 +244,14 @@ class SttRecorder {
                         }
                         if (WavEncoder.atCap(pcm.size() / 2)) recording = false
                     }
+                    if (vad != null && recording) {
+                        val chunkMs = read * 1000L / WavEncoder.SAMPLE_RATE
+                        val ev = vad.feed(VadDetector.rms(chunk, read), chunkMs)
+                        if (ev != VadDetector.Event.NONE) {
+                            autoStopped = true
+                            recording = false
+                        }
+                    }
                 }
             } catch (_: Exception) {
                 // Mic yanked mid-record: keep what we have; stop()
@@ -170,6 +259,11 @@ class SttRecorder {
             } finally {
                 try { record.stop() } catch (_: Exception) { }
                 record.release()
+                if (autoStopped) {
+                    val cb = onAutoStop
+                    onAutoStop = null
+                    cb?.invoke()
+                }
             }
         }.apply { isDaemon = true; start() }
         return true
@@ -191,6 +285,7 @@ class SttRecorder {
 
     /** Discard without producing audio (activity teardown). */
     fun cancel() {
+        onAutoStop = null
         recording = false
         thread?.join(500)
         thread = null

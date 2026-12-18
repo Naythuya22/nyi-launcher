@@ -155,6 +155,71 @@ class NyiNativeBridge(
         }
     }
 
+
+    // ---- Live voice (v0.9): VAD auto-stop, auto-send in web UI ----
+    // startLiveRecording() begins capture; native VAD ends the turn
+    // on ~1.2 s silence (30 s cap, 15 s no-speech), uploads to
+    // /api/stt, reports window.__nyiLiveResult({text,error}).
+    // stopLiveRecording() discards without delivering (owner Stop).
+
+    @JavascriptInterface
+    fun startLiveRecording() {
+        mainHandler.post {
+            if (activity.isFinishing || activity.isDestroyed) return@post
+            val granted = ContextCompat.checkSelfPermission(
+                activity, Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) beginLiveRecording()
+            else requestMicPermission { ok ->
+                if (ok) beginLiveRecording()
+                else deliverLive(null, activity.getString(R.string.stt_mic_denied))
+            }
+        }
+    }
+
+    private fun beginLiveRecording() {
+        val started = recorder.startLive {
+            // Record thread: hand off to the STT executor.
+            sttExecutor.execute { finishLiveRecording() }
+        }
+        if (!started) {
+            deliverLive(null, activity.getString(R.string.stt_mic_failed))
+        }
+    }
+
+    private fun finishLiveRecording() {
+        val wav = recorder.stop()
+        if (wav == null) {
+            // Too short / nobody spoke: empty text, UI re-listens.
+            deliverLive("", null)
+            return
+        }
+        when (val result = SttApi.transcribe(
+            wav, RoutineStore.token(activity)
+        )) {
+            is SttApi.Result.Text -> deliverLive(result.text, null)
+            is SttApi.Result.Failure -> deliverLive(null, result.reason)
+        }
+    }
+
+    @JavascriptInterface
+    fun stopLiveRecording() {
+        recorder.cancel()
+    }
+
+    private fun deliverLive(text: String?, error: String?) {
+        val payload = JSONObject()
+            .put("text", text ?: JSONObject.NULL)
+            .put("error", error ?: JSONObject.NULL)
+        mainHandler.post {
+            if (activity.isFinishing || activity.isDestroyed) return@post
+            webView.evaluateJavascript(
+                "window.__nyiLiveResult && window.__nyiLiveResult($payload)",
+                null
+            )
+        }
+    }
+
     /** Activity teardown: drop any in-flight capture. */
     fun close() {
         recorder.cancel()
