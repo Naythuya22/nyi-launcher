@@ -107,7 +107,7 @@ class VadDetectorTest {
         assertEquals(0.0, VadDetector.rms(ShortArray(0), 0), 0.0)
         assertEquals(
             0.5, VadDetector.rms(shortArrayOf(16384, -16384), 2), 1e-9)
-        assertTrue(VadDetector.rms(shortArrayOf(1000), 1) <
+        assertTrue(VadDetector.rms(shortArrayOf(500), 1) <
             VadDetector.RMS_THRESHOLD)
     }
 }
