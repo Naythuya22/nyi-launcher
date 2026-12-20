@@ -21,8 +21,8 @@ android {
         applicationId = "com.kohtet.nyi"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.9.2"
+        versionCode = 15
+        versionName = "0.10.0"
     }
 
     signingConfigs {
@@ -68,6 +68,8 @@ dependencies {
     // ContextCompat (permission checks) + window-inset handling for
     // targetSdk 35 edge-to-edge.
     implementation("androidx.core:core-ktx:1.15.0")
+    // v0.10.0 watchdog periodic check.
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     testImplementation("junit:junit:4.13.2")
 }

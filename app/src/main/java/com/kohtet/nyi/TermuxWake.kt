@@ -113,8 +113,11 @@ object TermuxWake {
             }
         }
         var resendsDone = 0
+        var attempt = 0
         while (!WakePolicy.timedOut(elapsed())) {
-            Thread.sleep(WakePolicy.POLL_INTERVAL_MS)
+            // v0.10.0: backoff probe sleep (1s -> 8s cap), resend
+            // schedule and 180s timeout unchanged.
+            Thread.sleep(BackoffPolicy.delayMs(attempt++))
             if (ServerHealth.probe() == ProbeResult.UP) {
                 RoutineStore.log(
                     context, "wake: server up after ${elapsed()}ms")

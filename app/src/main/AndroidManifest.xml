@@ -30,6 +30,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- v0.10.0: ask owner to exempt waker from battery optimization. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- In-app updater (v0.4): hand a downloaded release APK to the
          system installer. Owner still confirms every install, and
@@ -62,6 +64,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- v0.10.0 wake setup + log screen (owner-facing). -->
+        <activity
+            android:name=".WakeSetupActivity"
+            android:exported="false" />
 
         <!-- Plays one routine line screen-off; started by the alarm. -->
         <service

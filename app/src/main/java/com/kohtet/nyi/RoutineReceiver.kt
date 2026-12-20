@@ -47,6 +47,7 @@ class RoutineReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 RoutineStore.log(context, "refresh trigger: ${intent.action}")
+                WatchdogWorker.schedule(context)
                 refreshAsync(context)
             }
 

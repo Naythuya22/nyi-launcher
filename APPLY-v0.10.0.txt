@@ -1,0 +1,9 @@
+တင်နည်း (uninstall လုံးဝ မလုပ်ရ)
+၁။ GitHub Actions build အောင်ရင် Release က nyi-launcher.apk ကို ဖုန်းမှာ download ဆွဲပြီး အပေါ်ကနေ update တင်ပါ။
+၂။ Launcher ဖွင့်ပါ။ စောင့်နေတဲ့ စာမျက်နှာမှာ "နှိုးစနစ် စစ်ရန်" ခလုတ် နှိပ်ပါ။
+၃။ Battery ကန့်သတ်မှု ဖယ်ရန် နှိပ်ပြီး ခွင့်ပြုပါ။ Autostart မှာ ညီ Launcher နဲ့ Termux နှစ်ခုလုံး ဖွင့်ပါ။
+၄။ Termux မှာ allow-external-apps=true ရှိမရှိ စစ်ပါ။ မရှိရင် ~/.termux/termux.properties မှာ ထည့်ပါ။
+စမ်းနည်း
+၁။ ညီ server ပိတ်ပြီး ဖုန်း screen ပိတ်ထားပါ။ ၁၅ မိနစ်အတွင်း watchdog က ပြန်နှိုးရမယ်။
+၂။ မနက်နှိုး အချိန် နီးနီး ထားပြီး screen ပိတ်စမ်းပါ။ အသံ ထွက်ရမယ်။
+၃။ မရရင် "နှိုးစနစ် စစ်ရန်" စာမျက်နှာက log ကို screenshot ပို့ပါ။

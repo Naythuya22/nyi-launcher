@@ -140,6 +140,10 @@ class MainActivity : ComponentActivity() {
         retryButton = findViewById(R.id.retryButton)
 
         retryButton.setOnClickListener { onRetryTapped() }
+        WatchdogWorker.schedule(applicationContext)
+        findViewById<Button>(R.id.setupButton).setOnClickListener {
+            startActivity(Intent(this, WakeSetupActivity::class.java))
+        }
 
         // In-app updater: manual POS-style check only, reached from
         // the web UI's hamburger menu via the NyiNative bridge

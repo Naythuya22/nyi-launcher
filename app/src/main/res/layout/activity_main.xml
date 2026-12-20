@@ -56,6 +56,13 @@
             android:layout_marginTop="28dp"
             android:text="@string/retry"
             android:visibility="gone" />
+
+        <Button
+            android:id="@+id/setupButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="နှိုးစနစ် စစ်ရန်" />
     </LinearLayout>
 
     <!-- No overlay update button (removed v0.5, owner feedback
